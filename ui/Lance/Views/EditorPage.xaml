@@ -1,0 +1,264 @@
+<UserControl x:Class="Lance.Views.EditorPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls"
+             x:Name="page"
+             Focusable="True"
+             FocusVisualStyle="{x:Null}">
+    <Grid>
+        <Grid Margin="24,16,24,20" Visibility="{Binding isEmpty, Converter={StaticResource inverseBoolToVisibility}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="212" />
+            </Grid.RowDefinitions>
+
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button Command="{Binding backCommand}" Style="{StaticResource iconButton}" Width="36" Height="36" Margin="0,0,12,0" ToolTip="Voltar para os clipes">
+                    <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="18" />
+                </Button>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding title}" Style="{StaticResource textSubtitle}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding subtitle}" Style="{StaticResource textCaption}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding showInFolderCommand}" Style="{StaticResource plainButton}" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="FolderOpen24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock Text="Mostrar na pasta" />
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding exportCommand}" Style="{StaticResource accentButton}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowExportUp24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock Text="Exportar" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="340" />
+                </Grid.ColumnDefinitions>
+
+                <Border Background="{StaticResource previewBrush}" CornerRadius="8" BorderBrush="{StaticResource cardStrokeBrush}" BorderThickness="1" ClipToBounds="True" MouseLeftButtonDown="onPreviewClick">
+                    <Grid>
+                        <Image Source="{Binding frame}" Stretch="Uniform" RenderOptions.BitmapScalingMode="Linear" />
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding isLoading, Converter={StaticResource boolToVisibility}}">
+                            <lc:Spinner Width="36" Height="36" />
+                            <TextBlock Text="{Binding statusText}" Style="{StaticResource textSecondary}" Margin="0,14,0,0" HorizontalAlignment="Center" />
+                        </StackPanel>
+                        <Border Background="{StaticResource criticalSoftBrush}" CornerRadius="6" Padding="16,12" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding loadError, Converter={StaticResource nullToVisibility}}">
+                            <TextBlock Text="{Binding loadError}" Style="{StaticResource textBody}" MaxWidth="420" />
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <Border Grid.Column="2" Style="{StaticResource card}" Padding="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <StackPanel Margin="20,14,20,10">
+                            <TextBlock Text="Mixagem" Style="{StaticResource textBodyStrong}" />
+                            <TextBlock Text="Volume de cada faixa no preview e na exportação" Style="{StaticResource textCaption}" Margin="0,2,0,0" />
+                        </StackPanel>
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Focusable="False">
+                            <ItemsControl ItemsSource="{Binding tracks}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Padding="20,10,20,12" BorderBrush="{StaticResource dividerBrush}" BorderThickness="0,1,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding name}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource textBodyStrong}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding audible}" Value="False">
+                                                                        <Setter Property="Foreground" Value="{StaticResource text3Brush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Grid.Column="1" Text="{Binding lufsText}" Style="{StaticResource textCaption}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" Margin="8,0,10,0" ToolTip="{Binding peakText}" />
+                                                    <ToggleButton Grid.Column="2" Content="M" IsChecked="{Binding muted}" Style="{StaticResource mixToggle}" Tag="{StaticResource liveBrush}" Margin="0,0,4,0" ToolTip="Silenciar esta faixa" />
+                                                    <ToggleButton Grid.Column="3" Content="S" IsChecked="{Binding solo}" Style="{StaticResource mixToggle}" ToolTip="Ouvir só esta faixa no preview" />
+                                                </Grid>
+                                                <Grid Margin="0,6,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="64" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Slider Minimum="-60" Maximum="12" Value="{Binding volumeDb}" SmallChange="0.5" LargeChange="3" VerticalAlignment="Center" IsMoveToPointEnabled="True" MouseDoubleClick="onResetVolume" ToolTip="Duplo clique volta para 0 dB" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding volumeText}" Style="{StaticResource textTabular}" FontSize="13" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                </Grid>
+                                                <lc:LevelMeter level="{Binding level}" peak="{Binding peakHold}" Height="5" Margin="0,6,64,0" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                        <Border Grid.Row="2" BorderBrush="{StaticResource dividerBrush}" BorderThickness="0,1,0,0" Background="{StaticResource cardInsetBrush}" CornerRadius="0,0,8,8" Padding="20,14,20,16">
+                            <StackPanel>
+                                <Grid>
+                                    <StackPanel>
+                                        <TextBlock Text="Mix exportado" Style="{StaticResource textCaption}" />
+                                        <TextBlock Text="{Binding mixLufsText}" Style="{StaticResource textMetric}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding mixPeakText}" Style="{StaticResource textCaption}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,4" Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                                <Button Command="{Binding normalizeCommand}" Style="{StaticResource plainButton}" HorizontalAlignment="Stretch" Margin="0,12,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="TopSpeed24" FontSize="16" Margin="0,0,8,0" />
+                                        <TextBlock Text="Normalizar mix para −14 LUFS" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Grid Grid.Row="2" Margin="0,14,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding stepCommand}" CommandParameter="-1" Style="{StaticResource iconButton}" ToolTip="Quadro anterior (seta para a esquerda)">
+                        <ui:SymbolIcon Symbol="Previous24" FontSize="16" />
+                    </Button>
+                    <Button Command="{Binding playPauseCommand}" Width="44" Height="44" Margin="6,0" Cursor="Hand" FocusVisualStyle="{x:Null}" ToolTip="Reproduzir ou pausar (Espaço)">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="chrome" CornerRadius="22" Background="{StaticResource accentBrush}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="chrome" Property="Background" Value="{StaticResource accentHoverBrush}" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="chrome" Property="Background" Value="{StaticResource accentPressedBrush}" />
+                                    </Trigger>
+                                    <Trigger Property="IsEnabled" Value="False">
+                                        <Setter TargetName="chrome" Property="Background" Value="{StaticResource subtleStrongBrush}" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                        <ui:SymbolIcon FontSize="20" Filled="True" Foreground="{StaticResource onAccentBrush}">
+                            <ui:SymbolIcon.Style>
+                                <Style TargetType="ui:SymbolIcon">
+                                    <Setter Property="Symbol" Value="Play24" />
+                                    <Setter Property="Margin" Value="2,0,0,0" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding isPlaying}" Value="True">
+                                            <Setter Property="Symbol" Value="Pause24" />
+                                            <Setter Property="Margin" Value="0" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ui:SymbolIcon.Style>
+                        </ui:SymbolIcon>
+                    </Button>
+                    <Button Command="{Binding stepCommand}" CommandParameter="1" Style="{StaticResource iconButton}" ToolTip="Próximo quadro (seta para a direita)">
+                        <ui:SymbolIcon Symbol="Next24" FontSize="16" />
+                    </Button>
+                    <TextBlock Style="{StaticResource textTabular}" Margin="16,0,0,0" VerticalAlignment="Center" FontSize="15">
+                        <Run Text="{Binding positionText, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  /  " Foreground="{StaticResource text4Brush}" /><Run Text="{Binding durationText, Mode=OneWay}" Foreground="{StaticResource text3Brush}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Button Command="{Binding setInCommand}" Style="{StaticResource plainButton}" Padding="10,5,12,6" ToolTip="Marca o início do corte na posição atual">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowStepInRight24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock Text="Início" />
+                            <Border Style="{StaticResource keycap}" Margin="10,0,0,0">
+                                <TextBlock Text="I" Style="{StaticResource keycapText}" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Margin="16,0" VerticalAlignment="Center" MinWidth="150">
+                        <TextBlock Text="{Binding selectionLength}" Style="{StaticResource textTabular}" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding selectionText}" Style="{StaticResource textCaption}" HorizontalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    </StackPanel>
+                    <Button Command="{Binding setOutCommand}" Style="{StaticResource plainButton}" Padding="10,5,12,6" ToolTip="Marca o fim do corte na posição atual">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="ArrowStepInLeft24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock Text="Fim" />
+                            <Border Style="{StaticResource keycap}" Margin="10,0,0,0">
+                                <TextBlock Text="O" Style="{StaticResource keycapText}" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                    <Button Command="{Binding resetTrimCommand}" Style="{StaticResource iconButton}" Margin="6,0,0,0" ToolTip="Usar o clipe inteiro">
+                        <ui:SymbolIcon Symbol="ArrowReset24" FontSize="16" />
+                    </Button>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Command="{Binding zoomOutCommand}" Style="{StaticResource iconButton}" ToolTip="Diminuir zoom">
+                        <ui:SymbolIcon Symbol="ZoomOut24" FontSize="16" />
+                    </Button>
+                    <TextBlock Text="{Binding zoomText}" Style="{StaticResource textTabular}" FontSize="13" Width="40" TextAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource text2Brush}" />
+                    <Button Command="{Binding zoomInCommand}" Style="{StaticResource iconButton}" ToolTip="Aumentar zoom (ou Ctrl + roda do mouse na linha do tempo)">
+                        <ui:SymbolIcon Symbol="ZoomIn24" FontSize="16" />
+                    </Button>
+                </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="3" Style="{StaticResource card}" Padding="0" ClipToBounds="True">
+                <lc:WaveformTimeline duration="{Binding duration, Mode=OneWay}" position="{Binding position, Mode=OneWay}" trimIn="{Binding trimIn, Mode=TwoWay}" trimOut="{Binding trimOut, Mode=TwoWay}" viewStart="{Binding viewStart, Mode=TwoWay}" viewLength="{Binding viewLength, Mode=TwoWay}" tracks="{Binding tracks}" version="{Binding waveVersion}" seekCommand="{Binding seekCommand}" />
+            </Border>
+        </Grid>
+
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="900" Margin="40,0,40,60" Visibility="{Binding isEmpty, Converter={StaticResource boolToVisibility}}">
+            <Border Width="72" Height="72" CornerRadius="36" Background="{StaticResource subtleBrush}" HorizontalAlignment="Center">
+                <ui:SymbolIcon Symbol="Cut24" FontSize="30" Foreground="{StaticResource text2Brush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <TextBlock Text="Nenhum clipe aberto" Style="{StaticResource textSubtitle}" HorizontalAlignment="Center" Margin="0,20,0,6" />
+            <TextBlock Text="Escolha um clipe para cortar, ajustar o volume de cada faixa e exportar." Style="{StaticResource textSecondary}" TextAlignment="Center" HorizontalAlignment="Center" />
+            <ItemsControl ItemsSource="{Binding shellVm.clips.recent}" Margin="0,28,0,0" Focusable="False" HorizontalAlignment="Center">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Style="{StaticResource clipCard}" Width="164" Margin="6,0" Command="{Binding DataContext.openClipCommand, ElementName=page}" CommandParameter="{Binding}">
+                            <StackPanel>
+                                <ContentControl Template="{StaticResource clipThumb}" Focusable="False" />
+                                <TextBlock Text="{Binding title}" Style="{StaticResource textBodyStrong}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="10,8,10,10" />
+                            </StackPanel>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Content="Ver todos os clipes" Command="{Binding backCommand}" Style="{StaticResource linkButton}" HorizontalAlignment="Center" Margin="0,16,0,0" />
+        </StackPanel>
+    </Grid>
+</UserControl>

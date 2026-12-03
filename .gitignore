@@ -1,0 +1,41 @@
+# build output
+/target/
+/dist/
+/.build/
+**/bin/Debug/
+**/bin/Release/
+ui/**/bin/
+ui/**/obj/
+installer/**/bin/
+installer/**/obj/
+.vs/
+*.user
+*.suo
+
+# third-party binaries and models, downloaded by tools/fetch-deps.ps1
+/third_party/_downloads/
+/third_party/ffmpeg/
+/third_party/vosk/
+/third_party/vosk-model/
+/third_party/nv-codec-headers/
+
+# internal development logs
+/docs/phase*-results.txt
+/docs/research.json
+/docs/review-results.json
+
+# local scratch and test output
+/out/
+/scratch/
+*.mkv
+*.mp4
+*.log
+*.pdb
+*.zip
+
+# editor, OS and tooling
+.claude/
+.idea/
+.vscode/
+Thumbs.db
+desktop.ini

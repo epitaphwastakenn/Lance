@@ -1,0 +1,61 @@
+{
+ "build": "https://github.com/alphacep/vosk-api/blob/v0.3.45/travis/Dockerfile.win",
+ "components": [
+  {
+   "name": "Vosk API",
+   "repo": "https://github.com/alphacep/vosk-api",
+   "revision": "v0.3.45",
+   "license": "Apache-2.0",
+   "file": "vosk-api.COPYING"
+  },
+  {
+   "name": "Kaldi",
+   "repo": "https://github.com/alphacep/kaldi",
+   "revision": "branch vosk-android (8b7fecf92b329b7253d9d1cd97898c8b13f9aef3)",
+   "license": "Apache-2.0",
+   "file": "kaldi.COPYING"
+  },
+  {
+   "name": "OpenFst",
+   "repo": "https://github.com/alphacep/openfst",
+   "revision": "branch master (18e94e63870ebcf79ebb42b7035cd3cb626ec090)",
+   "license": "Apache-2.0",
+   "file": "openfst.COPYING"
+  },
+  {
+   "name": "OpenBLAS",
+   "repo": "https://github.com/xianyi/OpenBLAS",
+   "revision": "v0.3.20",
+   "license": "BSD-3-Clause",
+   "file": "openblas.LICENSE"
+  },
+  {
+   "name": "CLAPACK",
+   "repo": "https://github.com/alphacep/clapack",
+   "revision": "v3.2.1",
+   "license": "BSD-3-Clause (LAPACK)",
+   "file": "clapack.COPYING"
+  },
+  {
+   "name": "libf2c (CLAPACK F2CLIBS)",
+   "repo": "https://github.com/alphacep/clapack",
+   "revision": "v3.2.1",
+   "license": "libf2c notice",
+   "file": "libf2c.Notice"
+  },
+  {
+   "name": "MinGW-w64 winpthreads (libwinpthread-1.dll)",
+   "repo": "https://github.com/mingw-w64/mingw-w64",
+   "revision": "Debian 11 g++-mingw-w64-x86-64",
+   "license": "MIT / BSD-3-Clause",
+   "file": "winpthreads.COPYING"
+  },
+  {
+   "name": "GCC runtime (libgcc_s_seh-1.dll, libstdc++-6.dll)",
+   "repo": "https://gcc.gnu.org",
+   "revision": "Debian 11 g++-mingw-w64-x86-64 (posix)",
+   "license": "GPL-3.0 with GCC Runtime Library Exception 3.1",
+   "file": ""
+  }
+ ]
+}

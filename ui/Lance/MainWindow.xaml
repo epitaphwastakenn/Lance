@@ -1,0 +1,160 @@
+<ui:FluentWindow x:Class="Lance.MainWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 xmlns:vm="clr-namespace:Lance.ViewModels"
+                 xmlns:v="clr-namespace:Lance.Views"
+                 xmlns:core="clr-namespace:Lance.Core"
+                 Title="Lance"
+                 Width="1400" Height="900" MinWidth="1040" MinHeight="680"
+                 WindowStartupLocation="CenterScreen"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowBackdropType="Mica"
+                 WindowCornerPreference="Round"
+                 FontFamily="{StaticResource textFont}"
+                 Foreground="{StaticResource text1Brush}"
+                 UseLayoutRounding="True"
+                 TextOptions.TextFormattingMode="Ideal">
+    <ui:FluentWindow.Resources>
+        <DataTemplate DataType="{x:Type vm:HomeViewModel}">
+            <v:HomePage />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ClipsViewModel}">
+            <v:ClipsPage />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:EditorViewModel}">
+            <v:EditorPage />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <v:SettingsPage />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ExportDialogVm}">
+            <v:ExportDialog />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CalibrationVm}">
+            <v:CalibrationDialog />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RenameDialogVm}">
+            <v:RenameDialog />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AppPickerVm}">
+            <v:AppPickerDialog />
+        </DataTemplate>
+    </ui:FluentWindow.Resources>
+
+    <Grid x:Name="root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <ui:TitleBar x:Name="titleBar" Grid.ColumnSpan="2" Title="Lance" Height="48" Padding="16,0,0,0" FontSize="12">
+            <ui:TitleBar.Icon>
+                <ui:ImageIcon Source="pack://application:,,,/Lance;component/Assets/lance.png" Width="16" Height="16" Margin="2,0,10,0" />
+            </ui:TitleBar.Icon>
+        </ui:TitleBar>
+
+        <Grid Grid.Row="1" Margin="8,4,8,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ListBox ItemsSource="{Binding navItems}" SelectedItem="{Binding selectedNav}" ItemContainerStyle="{StaticResource navItem}" Background="Transparent" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" KeyboardNavigation.DirectionalNavigation="Cycle">
+                <ListBox.Template>
+                    <ControlTemplate TargetType="ListBox">
+                        <ItemsPresenter />
+                    </ControlTemplate>
+                </ListBox.Template>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="{Binding icon}" FontSize="18" Margin="0,0,14,0" />
+                            <TextBlock Text="{Binding title}" FontSize="14" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border Grid.Row="1" Padding="12,10" CornerRadius="6" Background="{StaticResource subtleBrush}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse Width="8" Height="8" Margin="0,6,10,0" VerticalAlignment="Top">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Setter Property="Fill" Value="{StaticResource accentBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding connection}" Value="{x:Static core:CoreConnection.Connected}">
+                                        <Setter Property="Fill" Value="{StaticResource successBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding connection}" Value="{x:Static core:CoreConnection.Mock}">
+                                        <Setter Property="Fill" Value="{StaticResource text3Brush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding connection}" Value="{x:Static core:CoreConnection.Unavailable}">
+                                        <Setter Property="Fill" Value="{StaticResource criticalBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding connectionText}" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" />
+                        <Button Content="{Binding retryText}" Command="{Binding openCoreCommand}" Style="{StaticResource linkButton}" FontSize="12" Margin="-6,2,0,0" HorizontalAlignment="Left" Visibility="{Binding isUnavailable, Converter={StaticResource boolToVisibility}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource layerBrush}" BorderBrush="{StaticResource layerStrokeBrush}" BorderThickness="1,1,0,0" CornerRadius="8,0,0,0" ClipToBounds="True">
+            <ContentControl Content="{Binding currentPage}" Focusable="False" />
+        </Border>
+
+        <Grid Grid.Row="0" Grid.RowSpan="2" Grid.ColumnSpan="2" Visibility="{Binding dialog, Converter={StaticResource nullToVisibility}}">
+            <Rectangle Fill="{StaticResource scrimBrush}" />
+            <ContentControl Content="{Binding dialog}" Focusable="False" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="32" />
+        </Grid>
+
+        <ItemsControl Grid.Row="1" Grid.Column="1" ItemsSource="{Binding toasts}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,24" Focusable="False">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Style="{StaticResource dialogCard}" Width="380" Margin="0,8,0,0" Padding="0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <ui:SymbolIcon Filled="True" FontSize="20" Margin="16,14,12,0" VerticalAlignment="Top">
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="ui:SymbolIcon">
+                                        <Setter Property="Symbol" Value="CheckmarkCircle24" />
+                                        <Setter Property="Foreground" Value="{StaticResource successBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding isError}" Value="True">
+                                                <Setter Property="Symbol" Value="ErrorCircle24" />
+                                                <Setter Property="Foreground" Value="{StaticResource criticalBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+                            <StackPanel Grid.Column="1" Margin="0,14,0,14">
+                                <TextBlock Text="{Binding message}" Style="{StaticResource textBody}" />
+                                <Button Content="{Binding actionText}" Command="{Binding action}" Style="{StaticResource linkButton}" Margin="-6,6,0,0" HorizontalAlignment="Left" Visibility="{Binding actionText, Converter={StaticResource nullToVisibility}}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Command="{Binding dismiss}" Style="{StaticResource iconButton}" Margin="8,8,8,0" VerticalAlignment="Top" ToolTip="Fechar">
+                                <ui:SymbolIcon Symbol="Dismiss24" FontSize="14" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
+</ui:FluentWindow>

@@ -1,0 +1,39 @@
+[workspace]
+resolver = "3"
+members = ["crates/lance-ipc", "crates/lance-mkv", "crates/lance-nvenc", "crates/lance-capture", "crates/lance-audio", "crates/lance-voice", "crates/lance-core", "tools/lance-bench"]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "MIT"
+repository = "https://github.com/epitaphwastakenn/Lance"
+
+[workspace.lints.rust]
+non_snake_case = "allow"
+non_upper_case_globals = "allow"
+non_camel_case_types = "allow"
+
+[workspace.dependencies]
+lance-ipc = { path = "crates/lance-ipc" }
+lance-mkv = { path = "crates/lance-mkv" }
+lance-nvenc = { path = "crates/lance-nvenc" }
+lance-capture = { path = "crates/lance-capture" }
+lance-audio = { path = "crates/lance-audio" }
+lance-voice = { path = "crates/lance-voice" }
+anyhow = "1"
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.9"
+crossbeam-channel = "0.5"
+parking_lot = "0.13"
+windows = "0.101"
+windows-core = "0.101"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+debug = "line-tables-only"
+panic = "unwind"

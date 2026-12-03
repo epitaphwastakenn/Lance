@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>false</UseWindowsForms>
+    <AssemblyName>Lance</AssemblyName>
+    <RootNamespace>Lance</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>preview</LangVersion>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <StartupObject>Lance.Program</StartupObject>
+    <NoWarn>$(NoWarn);IDE1006;CA1050;WPF0001</NoWarn>
+    <Version>0.1.0</Version>
+    <Product>Lance</Product>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\lance.ico" Condition="Exists('Assets\lance.ico')" />
+    <Resource Include="Assets\lance.png" Condition="Exists('Assets\lance.png')" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="Exists('Assets\lance.ico')">
+    <ApplicationIcon>Assets\lance.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WPF-UI" Version="4.3.0" />
+    <PackageReference Include="NAudio" Version="3.3.0" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <LanceDevPaths Condition="'$(LanceDevPaths)' == ''">true</LanceDevPaths>
+    <LanceRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</LanceRepoRoot>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(LanceDevPaths)' == 'true'">
+    <DefineConstants>$(DefineConstants);lanceDev</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(LanceDevPaths)' != 'true'">
+    <Compile Remove="RenderReal.cs;RenderScreens.cs;SelfTests.cs;Core\MockCore.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(LanceDevPaths)' == 'true'">
+    <AssemblyMetadata Include="LanceDevFfmpeg" Value="$(LanceRepoRoot)\third_party\ffmpeg\bin" />
+    <AssemblyMetadata Include="LanceDevCore" Value="$(LanceRepoRoot)\dist\Lance;$(LanceRepoRoot)\target\release" />
+  </ItemGroup>
+
+</Project>

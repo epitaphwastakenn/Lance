@@ -1,0 +1,63 @@
+<UserControl x:Class="Lance.Views.AppPickerDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls">
+    <Border Style="{StaticResource dialogCard}" Width="520">
+        <StackPanel>
+            <Grid Margin="28,24,20,0">
+                <StackPanel>
+                    <TextBlock Text="Adicionar um aplicativo" Style="{StaticResource textSubtitle}" />
+                    <TextBlock Text="O som desse app vai para esta faixa, separado do resto. Apps que estão tocando som aparecem primeiro." Style="{StaticResource textCaption}" Margin="0,4,40,0" />
+                </StackPanel>
+                <Button Command="{Binding refreshCommand}" Style="{StaticResource iconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Atualizar lista">
+                    <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="16" />
+                </Button>
+            </Grid>
+
+            <Grid Margin="28,16,28,0" Height="300">
+                <ListBox ItemsSource="{Binding apps}" SelectedItem="{Binding selected}" ItemContainerStyle="{StaticResource pickItem}" Background="{StaticResource cardInsetBrush}" BorderBrush="{StaticResource cardStrokeBrush}" BorderThickness="1" ScrollViewer.HorizontalScrollBarVisibility="Disabled" Padding="4">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Width="32" Height="32" CornerRadius="6" Background="{StaticResource subtleBrush}" Margin="0,0,12,0">
+                                    <Grid>
+                                        <ui:SymbolIcon Symbol="WindowApps24" FontSize="16" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding hasIcon, Converter={StaticResource inverseBoolToVisibility}}" />
+                                        <Image Source="{Binding icon}" Width="22" Height="22" Visibility="{Binding hasIcon, Converter={StaticResource boolToVisibility}}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding displayName}" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding exeName}" FontSize="12" Foreground="{StaticResource text3Brush}" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,4,0">
+                                    <Ellipse Width="6" Height="6" Fill="{StaticResource accentBrush}" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding active, Converter={StaticResource boolToVisibility}}" />
+                                    <TextBlock Text="{Binding stateText}" FontSize="12" Foreground="{StaticResource text3Brush}" />
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <lc:Spinner Width="28" Height="28" Visibility="{Binding loading, Converter={StaticResource boolToVisibility}}" />
+                <TextBlock Text="Nenhum app com áudio aberto agora. Abra o jogo ou digite o nome do executável abaixo." Style="{StaticResource textCaption}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Visibility="{Binding isEmpty, Converter={StaticResource boolToVisibility}}" />
+            </Grid>
+
+            <StackPanel Margin="28,16,28,24">
+                <TextBlock Text="Ou digite o executável" Style="{StaticResource textCaption}" Margin="0,0,0,6" />
+                <ui:TextBox Text="{Binding manualExe, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Por exemplo cs2.exe" />
+            </StackPanel>
+
+            <Border Style="{StaticResource dialogFooter}">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancelar" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" IsCancel="True" />
+                    <Button Content="Adicionar" Command="{Binding confirmCommand}" Style="{StaticResource accentButton}" MinWidth="110" IsDefault="True" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

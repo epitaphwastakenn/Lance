@@ -1,0 +1,59 @@
+<UserControl x:Class="Lance.Views.SettingsVideo"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls">
+    <StackPanel>
+        <Border Background="{StaticResource subtleBrush}" CornerRadius="8" Padding="16,12" Margin="0,24,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:SymbolIcon Symbol="Info24" FontSize="16" Foreground="{StaticResource text2Brush}" Margin="0,1,10,0" VerticalAlignment="Top" />
+                <TextBlock Grid.Column="1" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" TextWrapping="Wrap">Qualquer captura de tela obriga o Windows a compor a imagem do jogo, o que reduz o FPS em jogos sem limite de quadros (cerca de 15 a 20 % nos nossos testes). O método Automático foi o de menor impacto que medimos, e capturar a 30 fps custa menos.</TextBlock>
+            </Grid>
+        </Border>
+
+        <TextBlock Text="Captura" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="Monitor" description="A tela que o Lance captura. Jogos em tela cheia nesse monitor entram no clipe." icon="Desktop24">
+            <ComboBox ItemsSource="{Binding monitorOptions}" SelectedItem="{Binding selectedMonitor}" MinWidth="280">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel>
+                            <TextBlock Text="{Binding title}" />
+                            <TextBlock Text="{Binding detail}" FontSize="12" Foreground="{StaticResource text3Brush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+        </lc:SettingCard>
+        <lc:SettingCard header="Quadros por segundo" description="{Binding fpsHint}" icon="TopSpeed24">
+            <ContentControl Content="{Binding fps}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+        </lc:SettingCard>
+        <lc:SettingCard header="Resolução do clipe" description="Nativa mantém a resolução do monitor. Reduzir economiza espaço e deixa o envio mais rápido." icon="ScaleFit24">
+            <ContentControl Content="{Binding resolution}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+        </lc:SettingCard>
+        <lc:SettingCard header="Capturar o cursor do mouse" description="{Binding cursorHint}" icon="CursorHover24">
+            <ui:ToggleSwitch IsChecked="{Binding captureCursor}" />
+        </lc:SettingCard>
+        <lc:SettingCard header="Método de captura" icon="Layer24">
+            <lc:SettingCard.footer>
+                <ContentControl Content="{Binding captureMethod}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
+            </lc:SettingCard.footer>
+        </lc:SettingCard>
+
+        <TextBlock Text="Codificação" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="Codec" description="A codificação roda no encoder dedicado da placa de vídeo e quase não pesa no jogo." icon="Filmstrip24">
+            <lc:SettingCard.footer>
+                <ContentControl Content="{Binding codec}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
+            </lc:SettingCard.footer>
+        </lc:SettingCard>
+        <lc:SettingCard header="Qualidade" description="{Binding estimate}" icon="Sparkle24">
+            <StackPanel Orientation="Horizontal">
+                <ui:NumberBox Value="{Binding customMbps}" Minimum="5" Maximum="200" SmallChange="5" LargeChange="10" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="Mbps" />
+                <ContentControl Content="{Binding quality}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+            </StackPanel>
+        </lc:SettingCard>
+    </StackPanel>
+</UserControl>

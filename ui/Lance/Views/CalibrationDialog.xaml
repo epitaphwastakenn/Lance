@@ -1,0 +1,106 @@
+<UserControl x:Class="Lance.Views.CalibrationDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    <Border Style="{StaticResource dialogCard}" Width="540">
+        <StackPanel>
+            <StackPanel Margin="28,24,28,0">
+                <TextBlock Text="Calibrar palavra de ativação" Style="{StaticResource textSubtitle}" />
+                <TextBlock Style="{StaticResource textCaption}" Margin="0,6,0,0">
+                    O Lance vai ouvir você dizer a palavra três vezes e anotar como o modelo de voz entende. Fale no volume e no tom de sempre, com o fone que você usa para jogar.
+                </TextBlock>
+            </StackPanel>
+
+            <Border Margin="28,20,28,0" Background="{StaticResource cardInsetBrush}" BorderBrush="{StaticResource cardStrokeBrush}" BorderThickness="1" CornerRadius="8" Padding="20,18">
+                <StackPanel>
+                    <TextBlock Text="{Binding sayText}" Style="{StaticResource textTitle}" FontSize="26" HorizontalAlignment="Center" />
+                    <ItemsControl ItemsSource="{Binding steps}" Focusable="False" HorizontalAlignment="Center" Margin="0,18,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Width="120" Margin="4,0">
+                                    <Border Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" BorderThickness="1.5">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="Transparent" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource text4Brush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding isActive}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{StaticResource accentBrush}" />
+                                                        <Setter Property="Background" Value="{StaticResource accentSoftBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding isDone}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{StaticResource accentBrush}" />
+                                                        <Setter Property="Background" Value="{StaticResource accentBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <TextBlock Text="{Binding label}" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource text2Brush}" Visibility="{Binding isDone, Converter={StaticResource inverseBoolToVisibility}}" />
+                                            <ui:SymbolIcon Symbol="Checkmark24" FontSize="18" Foreground="{StaticResource onAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}" />
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Text="{Binding heard}" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding instruction}" Style="{StaticResource textSecondary}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" Visibility="{Binding isListening, Converter={StaticResource boolToVisibility}}" />
+                    <StackPanel HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}">
+                        <TextBlock Text="O modelo vai reconhecer a palavra quando ouvir" Style="{StaticResource textCaption}" HorizontalAlignment="Center" />
+                        <ItemsControl ItemsSource="{Binding aliases}" Focusable="False" HorizontalAlignment="Center" Margin="0,8,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource pill}" Background="{StaticResource accentSoftBrush}" Margin="3,0">
+                                        <TextBlock Text="{Binding}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource accentTextBrush}" />
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Background="{StaticResource criticalSoftBrush}" CornerRadius="6" Padding="14,10" Margin="28,12,28,0" Visibility="{Binding error, Converter={StaticResource nullToVisibility}}">
+                <TextBlock Text="{Binding error}" Style="{StaticResource textCaption}" Foreground="{StaticResource text1Brush}" />
+            </Border>
+
+            <Border Style="{StaticResource dialogFooter}" Margin="0,24,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancelar" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" />
+                    <Button Command="{Binding startCommand}" Style="{StaticResource accentButton}" MinWidth="130" Visibility="{Binding isDone, Converter={StaticResource inverseBoolToVisibility}}">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Mic24" FontSize="16" Margin="0,0,8,0" />
+                            <TextBlock>
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="Começar" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding isFailed}" Value="True">
+                                                <Setter Property="Text" Value="Tentar de novo" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding isListening}" Value="True">
+                                                <Setter Property="Text" Value="Ouvindo" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </StackPanel>
+                    </Button>
+                    <Button Content="Salvar palavra" Command="{Binding saveCommand}" Style="{StaticResource accentButton}" MinWidth="130" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>

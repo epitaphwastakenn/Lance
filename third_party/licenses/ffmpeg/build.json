@@ -1,0 +1,1168 @@
+{
+ "version": "n8.1.4-20261202",
+ "ffmpegSource": "https://github.com/FFmpeg/FFmpeg/tree/n8.1.4",
+ "ffmpegTarball": "https://ffmpeg.org/releases/ffmpeg-8.1.4.tar.xz",
+ "buildsRepo": "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
+ "buildsCommit": "451e14d68f79cb7aa7916ff7f50961fc306ffb1f",
+ "buildsSource": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/archive/451e14d68f79cb7aa7916ff7f50961fc306ffb1f.zip",
+ "release": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/tag/autobuild-2026-12-02-15-56",
+ "asset": "ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip",
+ "downloadedAs": "ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip",
+ "zipSha256": "41db09c49929ba60c95196710cb223cf989c91d9af17bc42222d884847bb2b6d",
+ "variant": "win64 lgpl-shared 8.1",
+ "configuration": "--prefix=/ffbuild/prefix --pkg-config-flags=--static --pkg-config=pkg-config --cross-prefix=x86_64-w64-mingw32- --arch=x86_64 --target-os=mingw32 --enable-version3 --disable-debug --enable-shared --disable-static --disable-w32threads --enable-pthreads --enable-iconv --enable-zlib --enable-libxml2 --enable-libvmaf --enable-fontconfig --enable-libharfbuzz --enable-libfreetype --enable-libfribidi --enable-lcms2 --enable-vulkan --enable-libshaderc --enable-libdav1d --enable-libvorbis --enable-librav1e --enable-librsvg --disable-libxcb --disable-xlib --disable-libpulse --enable-gmp --enable-lzma --enable-liblcevc-dec --enable-opencl --enable-amf --enable-libaom --disable-avisynth --enable-chromaprint --disable-libdavs2 --disable-libdvdread --disable-libdvdnav --disable-libfdk-aac --enable-ffnvcodec --enable-cuda-llvm --disable-frei0r --enable-libgme --enable-libkvazaar --enable-libaribb24 --enable-libaribcaption --enable-libass --enable-libbluray --enable-libjxl --enable-libmp3lame --enable-libopus --enable-libplacebo --enable-librist --enable-libssh --enable-libtheora --enable-libvpx --enable-libwebp --enable-libzmq --enable-lv2 --enable-libvpl --enable-openal --enable-liboapv --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenh264 --enable-libopenjpeg --enable-libopenmpt --disable-librubberband --enable-schannel --enable-sdl2 --enable-libsnappy --enable-libsoxr --enable-libsrt --enable-libsvtav1 --enable-libtwolame --enable-libuavs3d --disable-libdrm --enable-vaapi --enable-vapoursynth --disable-libvidstab --enable-libvvenc --disable-whisper --disable-libx264 --disable-libx265 --disable-libxavs2 --disable-libxvid --enable-libzimg --disable-libzvbi --extra-cflags=-DLIBTWOLAME_STATIC --extra-cxxflags= --extra-libs=-lgomp --extra-ldflags=-pthread --extra-ldexeflags= --cc=x86_64-w64-mingw32-gcc --cxx=x86_64-w64-mingw32-g++ --ar=x86_64-w64-mingw32-gcc-ar --ranlib=x86_64-w64-mingw32-gcc-ranlib --nm=x86_64-w64-mingw32-gcc-nm --extra-version=20261202",
+ "components": [
+  {
+   "name": "mingw-std-threads",
+   "repo": "https://github.com/meganz/mingw-std-threads.git",
+   "revision": "c931bac289dd431f1dd30fc4a5d1a7be36668073",
+   "script": "scripts.d/10-mingw-std-threads.sh",
+   "files": [
+    {
+     "file": "mingw-std-threads/LICENSE",
+     "source": "https://raw.githubusercontent.com/meganz/mingw-std-threads/c931bac289dd431f1dd30fc4a5d1a7be36668073/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "mingw",
+   "repo": "https://git.code.sf.net/p/mingw-w64/mingw-w64.git",
+   "revision": "41eb042358a52011b35350392130dcdc94a8ead8",
+   "script": "scripts.d/10-mingw.sh",
+   "files": [
+    {
+     "file": "mingw/COPYING",
+     "source": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/41eb042358a52011b35350392130dcdc94a8ead8/COPYING"
+    },
+    {
+     "file": "mingw/COPYING.MinGW-w64-runtime.txt",
+     "source": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/41eb042358a52011b35350392130dcdc94a8ead8/COPYING.MinGW-w64-runtime/COPYING.MinGW-w64-runtime.txt"
+    },
+    {
+     "file": "mingw/COPYING.MinGW-w64.txt",
+     "source": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/41eb042358a52011b35350392130dcdc94a8ead8/COPYING.MinGW-w64/COPYING.MinGW-w64.txt"
+    },
+    {
+     "file": "mingw/winpthreads-COPYING",
+     "source": "https://raw.githubusercontent.com/mingw-w64/mingw-w64/41eb042358a52011b35350392130dcdc94a8ead8/mingw-w64-libraries/winpthreads/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libiconv",
+   "repo": "https://git.savannah.gnu.org/git/libiconv.git",
+   "revision": "baaba39736e3b498e1597bf0e5e899b1f753fb01",
+   "script": "scripts.d/20-libiconv.sh",
+   "files": [
+    {
+     "file": "libiconv/COPYING.LIB",
+     "source": "https://git.savannah.gnu.org/cgit/libiconv.git/plain/COPYING.LIB?id=baaba39736e3b498e1597bf0e5e899b1f753fb01"
+    }
+   ]
+  },
+  {
+   "name": "zlib",
+   "repo": "https://github.com/madler/zlib.git",
+   "revision": "99623ef7097352da7993ba614161fd6a311e046e",
+   "script": "scripts.d/20-zlib.sh",
+   "files": [
+    {
+     "file": "zlib/LICENSE",
+     "source": "https://raw.githubusercontent.com/madler/zlib/99623ef7097352da7993ba614161fd6a311e046e/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "fribidi",
+   "repo": "https://github.com/fribidi/fribidi.git",
+   "revision": "15393e4937aa95bcf865d92143735746aeb654fa",
+   "script": "scripts.d/25-fribidi.sh",
+   "files": [
+    {
+     "file": "fribidi/COPYING",
+     "source": "https://raw.githubusercontent.com/fribidi/fribidi/15393e4937aa95bcf865d92143735746aeb654fa/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "gmp",
+   "repo": "https://github.com/BtbN/gmplib.git",
+   "revision": "f9095918ead819c0a2340232891b5acac24b8085",
+   "script": "scripts.d/25-gmp.sh",
+   "files": [
+    {
+     "file": "gmp/COPYING.LESSERv3",
+     "source": "https://raw.githubusercontent.com/BtbN/gmplib/f9095918ead819c0a2340232891b5acac24b8085/COPYING.LESSERv3"
+    },
+    {
+     "file": "gmp/COPYINGv2",
+     "source": "https://raw.githubusercontent.com/BtbN/gmplib/f9095918ead819c0a2340232891b5acac24b8085/COPYINGv2"
+    },
+    {
+     "file": "gmp/COPYINGv3",
+     "source": "https://raw.githubusercontent.com/BtbN/gmplib/f9095918ead819c0a2340232891b5acac24b8085/COPYINGv3"
+    }
+   ]
+  },
+  {
+   "name": "libogg",
+   "repo": "https://github.com/xiph/ogg.git",
+   "revision": "06a5e0262cdc28aa4ae6797627a783b5010440f0",
+   "script": "scripts.d/25-libogg.sh",
+   "files": [
+    {
+     "file": "libogg/COPYING",
+     "source": "https://raw.githubusercontent.com/xiph/ogg/06a5e0262cdc28aa4ae6797627a783b5010440f0/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libpng",
+   "repo": "https://github.com/glennrp/libpng.git",
+   "revision": "5408ee7a2e56555cc4b0acc4051ae241fee38cf3",
+   "script": "scripts.d/25-libpng.sh",
+   "files": [
+    {
+     "file": "libpng/LICENSE.md",
+     "source": "https://raw.githubusercontent.com/glennrp/libpng/5408ee7a2e56555cc4b0acc4051ae241fee38cf3/LICENSE.md"
+    },
+    {
+     "file": "libpng/MIT.txt",
+     "source": "https://raw.githubusercontent.com/glennrp/libpng/5408ee7a2e56555cc4b0acc4051ae241fee38cf3/LICENSES/MIT.txt"
+    }
+   ]
+  },
+  {
+   "name": "libxml2",
+   "repo": "https://github.com/GNOME/libxml2.git",
+   "revision": "21c8223ac091b81d5914c52eb20b1b063e29cb92",
+   "script": "scripts.d/25-libxml2.sh",
+   "files": [
+    {
+     "file": "libxml2/Copyright",
+     "source": "https://raw.githubusercontent.com/GNOME/libxml2/21c8223ac091b81d5914c52eb20b1b063e29cb92/Copyright"
+    }
+   ]
+  },
+  {
+   "name": "openssl",
+   "repo": "https://github.com/openssl/openssl.git",
+   "revision": "openssl-3.6.5",
+   "script": "scripts.d/25-openssl.sh",
+   "files": [
+    {
+     "file": "openssl/LICENSE.txt",
+     "source": "https://raw.githubusercontent.com/openssl/openssl/openssl-3.6.5/LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "name": "xz",
+   "repo": "https://github.com/tukaani-project/xz.git",
+   "revision": "f54febc540607b3bdee0a0e6793355df2a7e9f61",
+   "script": "scripts.d/25-xz.sh",
+   "files": [
+    {
+     "file": "xz/COPYING",
+     "source": "https://raw.githubusercontent.com/tukaani-project/xz/f54febc540607b3bdee0a0e6793355df2a7e9f61/COPYING"
+    },
+    {
+     "file": "xz/COPYING.LGPLv2.1",
+     "source": "https://raw.githubusercontent.com/tukaani-project/xz/f54febc540607b3bdee0a0e6793355df2a7e9f61/COPYING.LGPLv2.1"
+    },
+    {
+     "file": "xz/COPYING.GPLv2",
+     "source": "https://raw.githubusercontent.com/tukaani-project/xz/f54febc540607b3bdee0a0e6793355df2a7e9f61/COPYING.GPLv2"
+    },
+    {
+     "file": "xz/COPYING.GPLv3",
+     "source": "https://raw.githubusercontent.com/tukaani-project/xz/f54febc540607b3bdee0a0e6793355df2a7e9f61/COPYING.GPLv3"
+    },
+    {
+     "file": "xz/COPYING.0BSD",
+     "source": "https://raw.githubusercontent.com/tukaani-project/xz/f54febc540607b3bdee0a0e6793355df2a7e9f61/COPYING.0BSD"
+    }
+   ]
+  },
+  {
+   "name": "brotli",
+   "repo": "https://github.com/google/brotli.git",
+   "revision": "3dce8720b74194027c7b4cf42dee5bd159786df5",
+   "script": "scripts.d/45-brotli.sh",
+   "files": [
+    {
+     "file": "brotli/LICENSE",
+     "source": "https://raw.githubusercontent.com/google/brotli/3dce8720b74194027c7b4cf42dee5bd159786df5/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "fontconfig",
+   "repo": "https://gitlab.freedesktop.org/fontconfig/fontconfig.git",
+   "revision": "bb21be622280981392c0335fc22202fbba46d247",
+   "script": "scripts.d/45-fonts/35-fontconfig.sh",
+   "files": [
+    {
+     "file": "fontconfig/COPYING",
+     "source": "https://gitlab.freedesktop.org/fontconfig/fontconfig/-/raw/bb21be622280981392c0335fc22202fbba46d247/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "harfbuzz",
+   "repo": "https://github.com/harfbuzz/harfbuzz.git",
+   "revision": "8f1a4e0634a35182e5dd04401edcf57acf5eb12e",
+   "script": "scripts.d/45-fonts/45-harfbuzz.sh",
+   "files": [
+    {
+     "file": "harfbuzz/COPYING",
+     "source": "https://raw.githubusercontent.com/harfbuzz/harfbuzz/8f1a4e0634a35182e5dd04401edcf57acf5eb12e/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "freetype",
+   "repo": "https://gitlab.freedesktop.org/freetype/freetype.git",
+   "revision": "dbb00e529e69a2be629a9ef98498e4f9b188aab1",
+   "script": "scripts.d/45-fonts/50-freetype.sh",
+   "files": [
+    {
+     "file": "freetype/LICENSE.TXT",
+     "source": "https://gitlab.freedesktop.org/freetype/freetype/-/raw/dbb00e529e69a2be629a9ef98498e4f9b188aab1/LICENSE.TXT"
+    },
+    {
+     "file": "freetype/FTL.TXT",
+     "source": "https://gitlab.freedesktop.org/freetype/freetype/-/raw/dbb00e529e69a2be629a9ef98498e4f9b188aab1/docs/FTL.TXT"
+    },
+    {
+     "file": "freetype/GPLv2.TXT",
+     "source": "https://gitlab.freedesktop.org/freetype/freetype/-/raw/dbb00e529e69a2be629a9ef98498e4f9b188aab1/docs/GPLv2.TXT"
+    }
+   ]
+  },
+  {
+   "name": "lcms2",
+   "repo": "https://github.com/mm2/Little-CMS.git",
+   "revision": "ed288c301bd85eaabcb9e1ae0f73540c5f129e1e",
+   "script": "scripts.d/45-lcms2.sh",
+   "files": [
+    {
+     "file": "lcms2/LICENSE",
+     "source": "https://raw.githubusercontent.com/mm2/Little-CMS/ed288c301bd85eaabcb9e1ae0f73540c5f129e1e/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "libffi",
+   "repo": "https://github.com/libffi/libffi.git",
+   "revision": "de7afe7aa9e8ab7ac36429428a7222caae1e7988",
+   "script": "scripts.d/45-libffi.sh",
+   "files": [
+    {
+     "file": "libffi/LICENSE",
+     "source": "https://raw.githubusercontent.com/libffi/libffi/de7afe7aa9e8ab7ac36429428a7222caae1e7988/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "libsamplerate",
+   "repo": "https://github.com/libsndfile/libsamplerate.git",
+   "revision": "0844c208f683527c08ea8a80acc13b398aa9c8bf",
+   "script": "scripts.d/45-libsamplerate.sh",
+   "files": [
+    {
+     "file": "libsamplerate/COPYING",
+     "source": "https://raw.githubusercontent.com/libsndfile/libsamplerate/0844c208f683527c08ea8a80acc13b398aa9c8bf/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libudfread",
+   "repo": "https://code.videolan.org/videolan/libudfread.git",
+   "revision": "b0bc6957e7e07d5f35391f210596d9eb71cffdd9",
+   "script": "scripts.d/45-libudfread.sh",
+   "files": [
+    {
+     "file": "libudfread/COPYING",
+     "source": "https://code.videolan.org/videolan/libudfread/-/raw/b0bc6957e7e07d5f35391f210596d9eb71cffdd9/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libunibreak",
+   "repo": "https://github.com/adah1972/libunibreak.git",
+   "revision": "ff24f284a567a006c183b3507b6c650d6ec68b94",
+   "script": "scripts.d/45-libunibreak.sh",
+   "files": [
+    {
+     "file": "libunibreak/LICENCE",
+     "source": "https://raw.githubusercontent.com/adah1972/libunibreak/ff24f284a567a006c183b3507b6c650d6ec68b94/LICENCE"
+    }
+   ]
+  },
+  {
+   "name": "libvorbis",
+   "repo": "https://github.com/xiph/vorbis.git",
+   "revision": "1b75110b5a2754ba1931d82dd83cb822b266a21d",
+   "script": "scripts.d/45-libvorbis.sh",
+   "files": [
+    {
+     "file": "libvorbis/COPYING",
+     "source": "https://raw.githubusercontent.com/xiph/vorbis/1b75110b5a2754ba1931d82dd83cb822b266a21d/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "opencl",
+   "repo": "https://github.com/KhronosGroup/OpenCL-Headers.git",
+   "revision": "82f60316cc142e7b21dc1d8983b26de18858fbd9",
+   "script": "scripts.d/45-opencl.sh",
+   "files": [
+    {
+     "file": "opencl/LICENSE",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/82f60316cc142e7b21dc1d8983b26de18858fbd9/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "pcre2",
+   "repo": "https://github.com/PCRE2Project/pcre2.git",
+   "revision": "49d26bca00694ae940adde6d8bd056d8bfc168fa",
+   "script": "scripts.d/45-pcre2.sh",
+   "files": [
+    {
+     "file": "pcre2/LICENCE.md",
+     "source": "https://raw.githubusercontent.com/PCRE2Project/pcre2/49d26bca00694ae940adde6d8bd056d8bfc168fa/LICENCE.md"
+    }
+   ]
+  },
+  {
+   "name": "pixman",
+   "repo": "https://gitlab.freedesktop.org/pixman/pixman.git",
+   "revision": "b88b92e512a33a222e08352e87ff90a57d33c7b5",
+   "script": "scripts.d/45-pixman.sh",
+   "files": [
+    {
+     "file": "pixman/COPYING",
+     "source": "https://gitlab.freedesktop.org/pixman/pixman/-/raw/b88b92e512a33a222e08352e87ff90a57d33c7b5/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "vmaf",
+   "repo": "https://github.com/Netflix/vmaf.git",
+   "revision": "cf677baaa039723876fff8c2677164f25102e684",
+   "script": "scripts.d/45-vmaf.sh",
+   "files": [
+    {
+     "file": "vmaf/LICENSE",
+     "source": "https://raw.githubusercontent.com/Netflix/vmaf/cf677baaa039723876fff8c2677164f25102e684/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "xxhash",
+   "repo": "https://github.com/Cyan4973/xxHash.git",
+   "revision": "2ec67caeb18ec15ae60c0853174331089acddfc0",
+   "script": "scripts.d/45-xxhash.sh",
+   "files": [
+    {
+     "file": "xxhash/LICENSE",
+     "source": "https://raw.githubusercontent.com/Cyan4973/xxHash/2ec67caeb18ec15ae60c0853174331089acddfc0/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "vulkan-headers",
+   "repo": "https://github.com/KhronosGroup/Vulkan-Headers.git",
+   "revision": "v1.4.368",
+   "script": "scripts.d/47-vulkan/40-vulkan-headers.sh",
+   "files": [
+    {
+     "file": "vulkan-headers/LICENSE.md",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.368/LICENSE.md"
+    },
+    {
+     "file": "vulkan-headers/MIT.txt",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.368/LICENSES/MIT.txt"
+    },
+    {
+     "file": "vulkan-headers/Apache-2.0.txt",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/v1.4.368/LICENSES/Apache-2.0.txt"
+    }
+   ]
+  },
+  {
+   "name": "vulkan-loader",
+   "repo": "https://github.com/BtbN/Vulkan-Shim-Loader.git",
+   "revision": "65b3936528cd92eb4ea3de485d03f858a3850484",
+   "script": "scripts.d/47-vulkan/45-vulkan-loader.sh",
+   "files": [
+    {
+     "file": "vulkan-loader/LICENSE",
+     "source": "https://raw.githubusercontent.com/BtbN/Vulkan-Shim-Loader/65b3936528cd92eb4ea3de485d03f858a3850484/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "shaderc",
+   "repo": "https://github.com/google/shaderc.git",
+   "revision": "05814952134d09f8b54ae925afe578fc341cf6c1",
+   "script": "scripts.d/47-vulkan/50-shaderc.sh",
+   "files": [
+    {
+     "file": "shaderc/LICENSE",
+     "source": "https://raw.githubusercontent.com/google/shaderc/05814952134d09f8b54ae925afe578fc341cf6c1/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "spirv-cross",
+   "repo": "https://github.com/KhronosGroup/SPIRV-Cross.git",
+   "revision": "57e4efcc84112abcd426dc5ec248b5339bee04f2",
+   "script": "scripts.d/47-vulkan/55-spirv-cross.sh",
+   "files": [
+    {
+     "file": "spirv-cross/LICENSE",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/57e4efcc84112abcd426dc5ec248b5339bee04f2/LICENSE"
+    },
+    {
+     "file": "spirv-cross/MIT.txt",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/57e4efcc84112abcd426dc5ec248b5339bee04f2/LICENSES/MIT.txt"
+    },
+    {
+     "file": "spirv-cross/Apache-2.0.txt",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/57e4efcc84112abcd426dc5ec248b5339bee04f2/LICENSES/Apache-2.0.txt"
+    }
+   ]
+  },
+  {
+   "name": "spirv-headers",
+   "repo": "https://github.com/KhronosGroup/SPIRV-Headers.git",
+   "revision": "5c6004e758e0c80185ef2cee93ae5c10fa342a5b",
+   "script": "scripts.d/47-vulkan/60-spirv-headers.sh",
+   "files": [
+    {
+     "file": "spirv-headers/LICENSE",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/5c6004e758e0c80185ef2cee93ae5c10fa342a5b/LICENSE"
+    },
+    {
+     "file": "spirv-headers/MIT.txt",
+     "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/5c6004e758e0c80185ef2cee93ae5c10fa342a5b/LICENSES/MIT.txt"
+    }
+   ]
+  },
+  {
+   "name": "amf",
+   "repo": "https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git",
+   "revision": "57ee0cfb0e1a08d9041f77435653794c1b012be0",
+   "script": "scripts.d/50-amf.sh",
+   "files": [
+    {
+     "file": "amf/LICENSE.txt",
+     "source": "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/AMF/57ee0cfb0e1a08d9041f77435653794c1b012be0/LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "name": "aom",
+   "repo": "https://aomedia.googlesource.com/aom",
+   "revision": "aac27b8f291ed449fac576bcce0ad0ca189be851",
+   "script": "scripts.d/50-aom.sh",
+   "files": [
+    {
+     "file": "aom/LICENSE",
+     "source": "https://aomedia.googlesource.com/aom/+/aac27b8f291ed449fac576bcce0ad0ca189be851/LICENSE?format=TEXT"
+    },
+    {
+     "file": "aom/PATENTS",
+     "source": "https://aomedia.googlesource.com/aom/+/aac27b8f291ed449fac576bcce0ad0ca189be851/PATENTS?format=TEXT"
+    }
+   ]
+  },
+  {
+   "name": "chromaprint",
+   "repo": "https://github.com/acoustid/chromaprint.git",
+   "revision": "3b38c100022bdfb49be7797c4828a476f1621d55",
+   "script": "scripts.d/50-chromaprint.sh",
+   "files": [
+    {
+     "file": "chromaprint/LICENSE.md",
+     "source": "https://raw.githubusercontent.com/acoustid/chromaprint/3b38c100022bdfb49be7797c4828a476f1621d55/LICENSE.md"
+    }
+   ]
+  },
+  {
+   "name": "dav1d",
+   "repo": "https://code.videolan.org/videolan/dav1d.git",
+   "revision": "6c7bee685677fd997a431302be4fea8ea4017606",
+   "script": "scripts.d/50-dav1d.sh",
+   "files": [
+    {
+     "file": "dav1d/COPYING",
+     "source": "https://code.videolan.org/videolan/dav1d/-/raw/6c7bee685677fd997a431302be4fea8ea4017606/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "ffnvcodec",
+   "repo": "https://github.com/FFmpeg/nv-codec-headers.git",
+   "revision": "f2053071ea93137255b6dcf42e9b4c9e0965a44e",
+   "script": "scripts.d/50-ffnvcodec.sh",
+   "files": [
+    {
+     "file": "ffnvcodec/dynlink_loader.h-notice.txt",
+     "source": "https://raw.githubusercontent.com/FFmpeg/nv-codec-headers/f2053071ea93137255b6dcf42e9b4c9e0965a44e/include/ffnvcodec/dynlink_loader.h"
+    }
+   ]
+  },
+  {
+   "name": "gme",
+   "repo": "https://github.com/libgme/game-music-emu.git",
+   "revision": "8238afd9503a59ffcec0e2685584d5ce819ad7c6",
+   "script": "scripts.d/50-gme.sh",
+   "files": [
+    {
+     "file": "gme/license.txt",
+     "source": "https://raw.githubusercontent.com/libgme/game-music-emu/8238afd9503a59ffcec0e2685584d5ce819ad7c6/license.txt"
+    }
+   ]
+  },
+  {
+   "name": "kvazaar",
+   "repo": "https://github.com/ultravideo/kvazaar.git",
+   "revision": "ec7562da7f5971f9fa3f984db358371e74bf3c7d",
+   "script": "scripts.d/50-kvazaar.sh",
+   "files": [
+    {
+     "file": "kvazaar/LICENSE",
+     "source": "https://raw.githubusercontent.com/ultravideo/kvazaar/ec7562da7f5971f9fa3f984db358371e74bf3c7d/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "lcevcdec",
+   "repo": "https://github.com/v-novaltd/LCEVCdec.git",
+   "revision": "e295d8438ba554bc541fb269baa9cbd567b626a8",
+   "script": "scripts.d/50-lcevcdec.sh",
+   "files": [
+    {
+     "file": "lcevcdec/LICENSE.md",
+     "source": "https://raw.githubusercontent.com/v-novaltd/LCEVCdec/e295d8438ba554bc541fb269baa9cbd567b626a8/LICENSE.md"
+    },
+    {
+     "file": "lcevcdec/COPYING",
+     "source": "https://raw.githubusercontent.com/v-novaltd/LCEVCdec/e295d8438ba554bc541fb269baa9cbd567b626a8/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libaribb24",
+   "repo": "https://github.com/nkoriyama/aribb24.git",
+   "revision": "5e9be272f96e00f15a2f3c5f8ba7e124862aec38",
+   "script": "scripts.d/50-libaribb24.sh",
+   "files": [
+    {
+     "file": "libaribb24/COPYING",
+     "source": "https://raw.githubusercontent.com/nkoriyama/aribb24/5e9be272f96e00f15a2f3c5f8ba7e124862aec38/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libaribcaption",
+   "repo": "https://github.com/xqq/libaribcaption.git",
+   "revision": "d59c9d6403645dd7e8098b02b887a6723b15259b",
+   "script": "scripts.d/50-libaribcaption.sh",
+   "files": [
+    {
+     "file": "libaribcaption/LICENSE",
+     "source": "https://raw.githubusercontent.com/xqq/libaribcaption/d59c9d6403645dd7e8098b02b887a6723b15259b/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "libass",
+   "repo": "https://github.com/libass/libass.git",
+   "revision": "21b5a54fceff49c126c201d4b51c6445287a5072",
+   "script": "scripts.d/50-libass.sh",
+   "files": [
+    {
+     "file": "libass/COPYING",
+     "source": "https://raw.githubusercontent.com/libass/libass/21b5a54fceff49c126c201d4b51c6445287a5072/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libbluray",
+   "repo": "https://code.videolan.org/videolan/libbluray.git",
+   "revision": "4613535451af402c6d72665e8cd88be1b29c9158",
+   "script": "scripts.d/50-libbluray.sh",
+   "files": [
+    {
+     "file": "libbluray/COPYING",
+     "source": "https://code.videolan.org/videolan/libbluray/-/raw/4613535451af402c6d72665e8cd88be1b29c9158/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libjxl",
+   "repo": "https://github.com/libjxl/libjxl.git",
+   "revision": "a14f4e0ff32c07cbd19eae144c850e8bbfee2261",
+   "script": "scripts.d/50-libjxl/50-libjxl.sh",
+   "files": [
+    {
+     "file": "libjxl/LICENSE",
+     "source": "https://raw.githubusercontent.com/libjxl/libjxl/a14f4e0ff32c07cbd19eae144c850e8bbfee2261/LICENSE"
+    },
+    {
+     "file": "libjxl/PATENTS",
+     "source": "https://raw.githubusercontent.com/libjxl/libjxl/a14f4e0ff32c07cbd19eae144c850e8bbfee2261/PATENTS"
+    }
+   ]
+  },
+  {
+   "name": "libmp3lame",
+   "repo": "https://svn.code.sf.net/p/lame/svn/trunk/lame",
+   "revision": "7153",
+   "script": "scripts.d/50-libmp3lame.sh",
+   "files": [
+    {
+     "file": "libmp3lame/LICENSE",
+     "source": "https://svn.code.sf.net/p/lame/svn/trunk/lame/LICENSE?p=7153"
+    },
+    {
+     "file": "libmp3lame/COPYING",
+     "source": "https://svn.code.sf.net/p/lame/svn/trunk/lame/COPYING?p=7153"
+    }
+   ]
+  },
+  {
+   "name": "libopus",
+   "repo": "https://github.com/xiph/opus.git",
+   "revision": "f1afc4222aff7c5456d27581ec618ae64158fbe1",
+   "script": "scripts.d/50-libopus.sh",
+   "files": [
+    {
+     "file": "libopus/COPYING",
+     "source": "https://raw.githubusercontent.com/xiph/opus/f1afc4222aff7c5456d27581ec618ae64158fbe1/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libplacebo",
+   "repo": "https://code.videolan.org/videolan/libplacebo.git",
+   "revision": "e608e5b799b6515af2689fddbbed66ffae7b724c",
+   "script": "scripts.d/50-libplacebo.sh",
+   "files": [
+    {
+     "file": "libplacebo/LICENSE",
+     "source": "https://code.videolan.org/videolan/libplacebo/-/raw/e608e5b799b6515af2689fddbbed66ffae7b724c/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "mbedtls",
+   "repo": "https://github.com/ARMmbed/mbedtls.git",
+   "revision": "v4.3.0",
+   "script": "scripts.d/50-librist/40-mbedtls.sh",
+   "files": [
+    {
+     "file": "mbedtls/LICENSE",
+     "source": "https://raw.githubusercontent.com/ARMmbed/mbedtls/v4.3.0/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "librist",
+   "repo": "https://code.videolan.org/rist/librist.git",
+   "revision": "a911bee8904d88beb1ccd3349ff9a3de1cadc1a6",
+   "script": "scripts.d/50-librist/50-librist.sh",
+   "files": [
+    {
+     "file": "librist/COPYING",
+     "source": "https://code.videolan.org/rist/librist/-/raw/a911bee8904d88beb1ccd3349ff9a3de1cadc1a6/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "glib",
+   "repo": "https://github.com/GNOME/glib.git",
+   "revision": "5cf924587ed152260d85c6ca8733546bcad5ee42",
+   "script": "scripts.d/50-librsvg/10-glib.sh",
+   "files": [
+    {
+     "file": "glib/LGPL-2.1-or-later.txt",
+     "source": "https://raw.githubusercontent.com/GNOME/glib/5cf924587ed152260d85c6ca8733546bcad5ee42/LICENSES/LGPL-2.1-or-later.txt"
+    },
+    {
+     "file": "glib/MIT.txt",
+     "source": "https://raw.githubusercontent.com/GNOME/glib/5cf924587ed152260d85c6ca8733546bcad5ee42/LICENSES/MIT.txt"
+    },
+    {
+     "file": "glib/Apache-2.0.txt",
+     "source": "https://raw.githubusercontent.com/GNOME/glib/5cf924587ed152260d85c6ca8733546bcad5ee42/LICENSES/Apache-2.0.txt"
+    }
+   ]
+  },
+  {
+   "name": "cairo",
+   "repo": "https://gitlab.freedesktop.org/cairo/cairo.git",
+   "revision": "07adef44b00a9765e9bdb92c4e6f3772debc83c2",
+   "script": "scripts.d/50-librsvg/20-cairo.sh",
+   "files": [
+    {
+     "file": "cairo/COPYING",
+     "source": "https://gitlab.freedesktop.org/cairo/cairo/-/raw/07adef44b00a9765e9bdb92c4e6f3772debc83c2/COPYING"
+    },
+    {
+     "file": "cairo/COPYING-LGPL-2.1",
+     "source": "https://gitlab.freedesktop.org/cairo/cairo/-/raw/07adef44b00a9765e9bdb92c4e6f3772debc83c2/COPYING-LGPL-2.1"
+    },
+    {
+     "file": "cairo/COPYING-MPL-1.1",
+     "source": "https://gitlab.freedesktop.org/cairo/cairo/-/raw/07adef44b00a9765e9bdb92c4e6f3772debc83c2/COPYING-MPL-1.1"
+    }
+   ]
+  },
+  {
+   "name": "pango",
+   "repo": "https://github.com/GNOME/pango.git",
+   "revision": "6bd640fdbdfe4d751cc17e0fff25caa6a372d303",
+   "script": "scripts.d/50-librsvg/30-pango.sh",
+   "files": [
+    {
+     "file": "pango/COPYING",
+     "source": "https://raw.githubusercontent.com/GNOME/pango/6bd640fdbdfe4d751cc17e0fff25caa6a372d303/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "librsvg",
+   "repo": "https://github.com/GNOME/librsvg.git",
+   "revision": "a6ab2529560de5e17551a9ca3ed9e8a9b9bc9a2e",
+   "script": "scripts.d/50-librsvg/99-librsvg.sh",
+   "files": [
+    {
+     "file": "librsvg/COPYING.LIB",
+     "source": "https://raw.githubusercontent.com/GNOME/librsvg/a6ab2529560de5e17551a9ca3ed9e8a9b9bc9a2e/COPYING.LIB"
+    }
+   ]
+  },
+  {
+   "name": "libssh",
+   "repo": "https://gitlab.com/libssh/libssh-mirror.git",
+   "revision": "5138d46fd3b844d525b05938bf55a6d0d924c8d2",
+   "script": "scripts.d/50-libssh.sh",
+   "files": [
+    {
+     "file": "libssh/COPYING",
+     "source": "https://raw.githubusercontent.com/libssh/libssh-mirror/5138d46fd3b844d525b05938bf55a6d0d924c8d2/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libtheora",
+   "repo": "https://github.com/xiph/theora.git",
+   "revision": "28fd5ec77f0ad0e07a371cef1047828116f6bd8a",
+   "script": "scripts.d/50-libtheora.sh",
+   "files": [
+    {
+     "file": "libtheora/LICENSE",
+     "source": "https://raw.githubusercontent.com/xiph/theora/28fd5ec77f0ad0e07a371cef1047828116f6bd8a/LICENSE"
+    },
+    {
+     "file": "libtheora/COPYING",
+     "source": "https://raw.githubusercontent.com/xiph/theora/28fd5ec77f0ad0e07a371cef1047828116f6bd8a/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libvpx",
+   "repo": "https://chromium.googlesource.com/webm/libvpx",
+   "revision": "7e000a41a7727d5b9477dbbe5727431560d6a16c",
+   "script": "scripts.d/50-libvpx.sh",
+   "files": [
+    {
+     "file": "libvpx/LICENSE",
+     "source": "https://chromium.googlesource.com/webm/libvpx/+/7e000a41a7727d5b9477dbbe5727431560d6a16c/LICENSE?format=TEXT"
+    },
+    {
+     "file": "libvpx/PATENTS",
+     "source": "https://chromium.googlesource.com/webm/libvpx/+/7e000a41a7727d5b9477dbbe5727431560d6a16c/PATENTS?format=TEXT"
+    }
+   ]
+  },
+  {
+   "name": "libwebp",
+   "repo": "https://chromium.googlesource.com/webm/libwebp",
+   "revision": "67b8354c37d21f36d6d5cdd027ca0bcf94d3243d",
+   "script": "scripts.d/50-libwebp.sh",
+   "files": [
+    {
+     "file": "libwebp/COPYING",
+     "source": "https://chromium.googlesource.com/webm/libwebp/+/67b8354c37d21f36d6d5cdd027ca0bcf94d3243d/COPYING?format=TEXT"
+    },
+    {
+     "file": "libwebp/PATENTS",
+     "source": "https://chromium.googlesource.com/webm/libwebp/+/67b8354c37d21f36d6d5cdd027ca0bcf94d3243d/PATENTS?format=TEXT"
+    }
+   ]
+  },
+  {
+   "name": "libzmq",
+   "repo": "https://github.com/zeromq/libzmq.git",
+   "revision": "46493370217ac135246617fa2f6ac819d8b61bfc",
+   "script": "scripts.d/50-libzmq.sh",
+   "files": [
+    {
+     "file": "libzmq/LICENSE",
+     "source": "https://raw.githubusercontent.com/zeromq/libzmq/46493370217ac135246617fa2f6ac819d8b61bfc/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "lv2",
+   "repo": "https://github.com/lv2/lv2.git",
+   "revision": "3c57dae600a5ad8d05acd53ee3490f7d91cb7be6",
+   "script": "scripts.d/50-lilv/96-lv2.sh",
+   "files": [
+    {
+     "file": "lv2/COPYING",
+     "source": "https://raw.githubusercontent.com/lv2/lv2/3c57dae600a5ad8d05acd53ee3490f7d91cb7be6/COPYING"
+    },
+    {
+     "file": "lv2/MIT.txt",
+     "source": "https://raw.githubusercontent.com/lv2/lv2/3c57dae600a5ad8d05acd53ee3490f7d91cb7be6/LICENSES/MIT.txt"
+    },
+    {
+     "file": "lv2/Apache-2.0.txt",
+     "source": "https://raw.githubusercontent.com/lv2/lv2/3c57dae600a5ad8d05acd53ee3490f7d91cb7be6/LICENSES/Apache-2.0.txt"
+    }
+   ]
+  },
+  {
+   "name": "serd",
+   "repo": "https://github.com/drobilla/serd.git",
+   "revision": "b621b0bc790d1e8102d3138ead16b974ddda8432",
+   "script": "scripts.d/50-lilv/96-serd.sh",
+   "files": [
+    {
+     "file": "serd/COPYING",
+     "source": "https://raw.githubusercontent.com/drobilla/serd/b621b0bc790d1e8102d3138ead16b974ddda8432/COPYING"
+    },
+    {
+     "file": "serd/BSD-3-Clause.txt",
+     "source": "https://raw.githubusercontent.com/drobilla/serd/b621b0bc790d1e8102d3138ead16b974ddda8432/LICENSES/BSD-3-Clause.txt"
+    }
+   ]
+  },
+  {
+   "name": "zix",
+   "repo": "https://github.com/drobilla/zix.git",
+   "revision": "17d632393f5addb6fa24dda2927b96515407cca7",
+   "script": "scripts.d/50-lilv/96-zix.sh",
+   "files": [
+    {
+     "file": "zix/COPYING",
+     "source": "https://raw.githubusercontent.com/drobilla/zix/17d632393f5addb6fa24dda2927b96515407cca7/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "sord",
+   "repo": "https://github.com/drobilla/sord.git",
+   "revision": "4b5232bb91e7f2f1b84df384494d073fabbcd312",
+   "script": "scripts.d/50-lilv/97-sord.sh",
+   "files": [
+    {
+     "file": "sord/COPYING",
+     "source": "https://raw.githubusercontent.com/drobilla/sord/4b5232bb91e7f2f1b84df384494d073fabbcd312/COPYING"
+    },
+    {
+     "file": "sord/BSD-3-Clause.txt",
+     "source": "https://raw.githubusercontent.com/drobilla/sord/4b5232bb91e7f2f1b84df384494d073fabbcd312/LICENSES/BSD-3-Clause.txt"
+    }
+   ]
+  },
+  {
+   "name": "sratom",
+   "repo": "https://github.com/lv2/sratom.git",
+   "revision": "9e8ee84eed502e6030ce8bb49694fd28542b08fc",
+   "script": "scripts.d/50-lilv/98-sratom.sh",
+   "files": [
+    {
+     "file": "sratom/COPYING",
+     "source": "https://raw.githubusercontent.com/lv2/sratom/9e8ee84eed502e6030ce8bb49694fd28542b08fc/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "lilv",
+   "repo": "https://github.com/lv2/lilv.git",
+   "revision": "4b8f30055fa5cb4134a2eb45fc1555bc04289314",
+   "script": "scripts.d/50-lilv/99-lilv.sh",
+   "files": [
+    {
+     "file": "lilv/COPYING",
+     "source": "https://raw.githubusercontent.com/lv2/lilv/4b8f30055fa5cb4134a2eb45fc1555bc04289314/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "onevpl",
+   "repo": "https://github.com/intel/libvpl.git",
+   "revision": "412c5cffe3022d5ebb8a955c3b30afe7bd2e3929",
+   "script": "scripts.d/50-onevpl.sh",
+   "files": [
+    {
+     "file": "onevpl/LICENSE",
+     "source": "https://raw.githubusercontent.com/intel/libvpl/412c5cffe3022d5ebb8a955c3b30afe7bd2e3929/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "openal",
+   "repo": "https://github.com/kcat/openal-soft.git",
+   "revision": "0609c8df5848040a13d67d790ac65ed95fad265f",
+   "script": "scripts.d/50-openal.sh",
+   "files": [
+    {
+     "file": "openal/COPYING",
+     "source": "https://raw.githubusercontent.com/kcat/openal-soft/0609c8df5848040a13d67d790ac65ed95fad265f/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "openapv",
+   "repo": "https://github.com/AcademySoftwareFoundation/openapv.git",
+   "revision": "3f0291391dbb1fbc27229b2543aad4ce778b0d72",
+   "script": "scripts.d/50-openapv.sh",
+   "files": [
+    {
+     "file": "openapv/LICENSE",
+     "source": "https://raw.githubusercontent.com/AcademySoftwareFoundation/openapv/3f0291391dbb1fbc27229b2543aad4ce778b0d72/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "opencore-amr",
+   "repo": "https://git.code.sf.net/p/opencore-amr/code",
+   "revision": "7dba8c32238418ce0b316a852b2224df586ca896",
+   "script": "scripts.d/50-opencore-amr.sh",
+   "files": [
+    {
+     "file": "opencore-amr/LICENSE",
+     "source": "https://sourceforge.net/p/opencore-amr/code/ci/7dba8c32238418ce0b316a852b2224df586ca896/tree/LICENSE?format=raw"
+    }
+   ]
+  },
+  {
+   "name": "openh264",
+   "repo": "https://github.com/cisco/openh264.git",
+   "revision": "1bca62311e447fd9c39fc93de2c4b96cd5ce971c",
+   "script": "scripts.d/50-openh264.sh",
+   "files": [
+    {
+     "file": "openh264/LICENSE",
+     "source": "https://raw.githubusercontent.com/cisco/openh264/1bca62311e447fd9c39fc93de2c4b96cd5ce971c/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "openjpeg",
+   "repo": "https://github.com/uclouvain/openjpeg.git",
+   "revision": "8314119b067c0fc77834731168daaebd379fdb12",
+   "script": "scripts.d/50-openjpeg.sh",
+   "files": [
+    {
+     "file": "openjpeg/LICENSE",
+     "source": "https://raw.githubusercontent.com/uclouvain/openjpeg/8314119b067c0fc77834731168daaebd379fdb12/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "openmpt",
+   "repo": "https://github.com/OpenMPT/openmpt.git",
+   "revision": "ad7ba02b3fd1212e65cca02c41476af4368491ce",
+   "script": "scripts.d/50-openmpt.sh",
+   "files": [
+    {
+     "file": "openmpt/LICENSE",
+     "source": "https://raw.githubusercontent.com/OpenMPT/openmpt/ad7ba02b3fd1212e65cca02c41476af4368491ce/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "rav1e",
+   "repo": "https://github.com/xiph/rav1e.git",
+   "revision": "31435de9d76fddd38f6dcc31d4014574cebb2092",
+   "script": "scripts.d/50-rav1e.sh",
+   "files": [
+    {
+     "file": "rav1e/LICENSE",
+     "source": "https://raw.githubusercontent.com/xiph/rav1e/31435de9d76fddd38f6dcc31d4014574cebb2092/LICENSE"
+    },
+    {
+     "file": "rav1e/PATENTS",
+     "source": "https://raw.githubusercontent.com/xiph/rav1e/31435de9d76fddd38f6dcc31d4014574cebb2092/PATENTS"
+    }
+   ]
+  },
+  {
+   "name": "sdl",
+   "repo": "https://github.com/libsdl-org/SDL.git",
+   "revision": "fe30456e94e89ef2cab50172121bffb7f7f50830",
+   "script": "scripts.d/50-sdl.sh",
+   "files": [
+    {
+     "file": "sdl/LICENSE.txt",
+     "source": "https://raw.githubusercontent.com/libsdl-org/SDL/fe30456e94e89ef2cab50172121bffb7f7f50830/LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "name": "snappy",
+   "repo": "https://github.com/google/snappy.git",
+   "revision": "946606459314e55d029c85f9a8c46f8809467f0f",
+   "script": "scripts.d/50-snappy.sh",
+   "files": [
+    {
+     "file": "snappy/COPYING",
+     "source": "https://raw.githubusercontent.com/google/snappy/946606459314e55d029c85f9a8c46f8809467f0f/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "soxr",
+   "repo": "https://git.code.sf.net/p/soxr/code",
+   "revision": "945b592b70470e29f917f4de89b4281fbbd540c0",
+   "script": "scripts.d/50-soxr.sh",
+   "files": [
+    {
+     "file": "soxr/LICENCE",
+     "source": "https://sourceforge.net/p/soxr/code/ci/945b592b70470e29f917f4de89b4281fbbd540c0/tree/LICENCE?format=raw"
+    },
+    {
+     "file": "soxr/COPYING.LGPL",
+     "source": "https://sourceforge.net/p/soxr/code/ci/945b592b70470e29f917f4de89b4281fbbd540c0/tree/COPYING.LGPL?format=raw"
+    }
+   ]
+  },
+  {
+   "name": "srt",
+   "repo": "https://github.com/Haivision/srt.git",
+   "revision": "23af65f7dafb0f65b80312b859f80aeece557924",
+   "script": "scripts.d/50-srt.sh",
+   "files": [
+    {
+     "file": "srt/LICENSE",
+     "source": "https://raw.githubusercontent.com/Haivision/srt/23af65f7dafb0f65b80312b859f80aeece557924/LICENSE"
+    }
+   ]
+  },
+  {
+   "name": "svtav1",
+   "repo": "https://github.com/AOMediaCodec/SVT-AV1.git",
+   "revision": "5fdf6b2f373bd96256bb6b45f892077b1b4431d9",
+   "script": "scripts.d/50-svtav1.sh",
+   "files": [
+    {
+     "file": "svtav1/LICENSE.md",
+     "source": "https://raw.githubusercontent.com/AOMediaCodec/SVT-AV1/5fdf6b2f373bd96256bb6b45f892077b1b4431d9/LICENSE.md"
+    },
+    {
+     "file": "svtav1/PATENTS.md",
+     "source": "https://raw.githubusercontent.com/AOMediaCodec/SVT-AV1/5fdf6b2f373bd96256bb6b45f892077b1b4431d9/PATENTS.md"
+    }
+   ]
+  },
+  {
+   "name": "twolame",
+   "repo": "https://github.com/njh/twolame.git",
+   "revision": "6fced852d4d5cfad58cf9dbe3ea619b08e87d398",
+   "script": "scripts.d/50-twolame.sh",
+   "files": [
+    {
+     "file": "twolame/COPYING",
+     "source": "https://raw.githubusercontent.com/njh/twolame/6fced852d4d5cfad58cf9dbe3ea619b08e87d398/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "uavs3d",
+   "repo": "https://github.com/uavs3/uavs3d.git",
+   "revision": "0e20d2c291853f196c68922a264bcd8471d75b68",
+   "script": "scripts.d/50-uavs3d.sh",
+   "files": [
+    {
+     "file": "uavs3d/COPYING",
+     "source": "https://raw.githubusercontent.com/uavs3/uavs3d/0e20d2c291853f196c68922a264bcd8471d75b68/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "libva",
+   "repo": "https://github.com/intel/libva.git",
+   "revision": "f052e984e0c8bf10784198cc311b23c567b1367f",
+   "script": "scripts.d/50-vaapi/50-libva.sh",
+   "files": [
+    {
+     "file": "libva/COPYING",
+     "source": "https://raw.githubusercontent.com/intel/libva/f052e984e0c8bf10784198cc311b23c567b1367f/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "vapoursynth",
+   "repo": "https://github.com/vapoursynth/vapoursynth.git",
+   "revision": "R82",
+   "script": "scripts.d/50-vapoursynth.sh",
+   "files": [
+    {
+     "file": "vapoursynth/COPYING.LESSER",
+     "source": "https://raw.githubusercontent.com/vapoursynth/vapoursynth/R82/COPYING.LESSER"
+    }
+   ]
+  },
+  {
+   "name": "vvenc",
+   "repo": "https://github.com/fraunhoferhhi/vvenc.git",
+   "revision": "7804c92e133983e5d81c88d0ae642201d73ee457",
+   "script": "scripts.d/50-vvenc.sh",
+   "files": [
+    {
+     "file": "vvenc/LICENSE.txt",
+     "source": "https://raw.githubusercontent.com/fraunhoferhhi/vvenc/7804c92e133983e5d81c88d0ae642201d73ee457/LICENSE.txt"
+    }
+   ]
+  },
+  {
+   "name": "zimg",
+   "repo": "https://github.com/sekrit-twc/zimg.git",
+   "revision": "67e0603271c080e22c8429856dd4a8a56587e61e",
+   "script": "scripts.d/50-zimg.sh",
+   "files": [
+    {
+     "file": "zimg/COPYING",
+     "source": "https://raw.githubusercontent.com/sekrit-twc/zimg/67e0603271c080e22c8429856dd4a8a56587e61e/COPYING"
+    }
+   ]
+  },
+  {
+   "name": "gcc-runtime (libgcc, libstdc++, libgomp)",
+   "repo": "https://gcc.gnu.org",
+   "revision": "gcc 16.2.0 (crosstool-NG 1.29.0.36_fbb6372)",
+   "script": "",
+   "files": [
+    {
+     "file": "../GPL-3.0.txt",
+     "source": "GPL-3.0"
+    },
+    {
+     "file": "../GCC-Runtime-Library-Exception.txt",
+     "source": "GCC Runtime Library Exception 3.1"
+    }
+   ]
+  }
+ ]
+}

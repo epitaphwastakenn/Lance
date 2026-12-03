@@ -1,0 +1,47 @@
+<UserControl x:Class="Lance.Views.SettingsBuffer"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls">
+    <StackPanel>
+        <TextBlock Text="Buffer de replay" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="Manter o buffer ligado" description="O Lance guarda continuamente os últimos minutos para você clipar depois que algo acontece." icon="History24">
+            <ui:ToggleSwitch IsChecked="{Binding enabled}" />
+        </lc:SettingCard>
+        <lc:SettingCard header="Quanto tempo guardar" description="O maior clipe que você consegue salvar de uma vez." icon="Timer24">
+            <StackPanel Orientation="Horizontal">
+                <ui:NumberBox Value="{Binding customMinutes}" Minimum="1" Maximum="120" SmallChange="1" LargeChange="5" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="Minutos" />
+                <ContentControl Content="{Binding duration}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+            </StackPanel>
+        </lc:SettingCard>
+        <lc:SettingCard header="Onde guardar" icon="Storage24">
+            <lc:SettingCard.footer>
+                <ContentControl Content="{Binding storage}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
+            </lc:SettingCard.footer>
+        </lc:SettingCard>
+        <lc:SettingCard header="Pasta do buffer" description="{Binding directoryText}" icon="Folder24" Visibility="{Binding isDisk, Converter={StaticResource boolToVisibility}}">
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Padrão" Command="{Binding resetCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" Visibility="{Binding isDefaultDirectory, Converter={StaticResource inverseBoolToVisibility}}" />
+                <Button Content="Alterar" Command="{Binding chooseCommand}" Style="{StaticResource plainButton}" />
+            </StackPanel>
+        </lc:SettingCard>
+
+        <Border Style="{StaticResource card}" Margin="0,12,0,0" Padding="20,16">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource accentSoftBrush}" Margin="0,0,16,0">
+                    <ui:SymbolIcon Symbol="DataPie24" FontSize="20" Foreground="{StaticResource accentTextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding estimate}" Style="{StaticResource textBodyStrong}" />
+                    <TextBlock Text="{Binding estimateDetail}" Style="{StaticResource textCaption}" Margin="0,2,0,0" />
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="{Binding freeSpace}" Style="{StaticResource textCaption}" VerticalAlignment="Center" Visibility="{Binding isDisk, Converter={StaticResource boolToVisibility}}" />
+            </Grid>
+        </Border>
+    </StackPanel>
+</UserControl>
