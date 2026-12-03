@@ -1,4 +1,4 @@
-Lance — guia rápido
+﻿Lance — guia rápido
 ===================
 
 O Lance grava clipes e gravações da tela com o encoder da placa NVIDIA (NVENC). Ele fica o tempo todo guardando os últimos minutos (o buffer de replay) e salva um clipe quando você aperta um atalho, clica na bandeja ou fala "Jarvis, clipa...".

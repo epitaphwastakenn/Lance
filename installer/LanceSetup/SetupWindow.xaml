@@ -1,0 +1,444 @@
+<Window x:Class="LanceSetup.SetupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Instalar o Lance" Width="660" Height="600" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="#FF1E1E20" Foreground="#FFFFFFFF" Icon="pack://application:,,,/Assets/lance.ico"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
+
+    <Window.Resources>
+        <SolidColorBrush x:Key="accentBrush" Color="#FFB224" />
+        <SolidColorBrush x:Key="accentHoverBrush" Color="#FFC453" />
+        <SolidColorBrush x:Key="accentPressedBrush" Color="#E39A12" />
+        <SolidColorBrush x:Key="accentTextBrush" Color="#FFC861" />
+        <SolidColorBrush x:Key="onAccentBrush" Color="#1F1500" />
+        <SolidColorBrush x:Key="accentSoftBrush" Color="#24FFB224" />
+        <SolidColorBrush x:Key="accentStrokeBrush" Color="#80FFB224" />
+        <SolidColorBrush x:Key="successBrush" Color="#6CCB5F" />
+        <SolidColorBrush x:Key="criticalBrush" Color="#FF99A4" />
+        <SolidColorBrush x:Key="criticalSoftBrush" Color="#1FFF99A4" />
+        <SolidColorBrush x:Key="liveBrush" Color="#FF5F57" />
+        <SolidColorBrush x:Key="text1Brush" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="text2Brush" Color="#C8FFFFFF" />
+        <SolidColorBrush x:Key="text3Brush" Color="#8FFFFFFF" />
+        <SolidColorBrush x:Key="text4Brush" Color="#5EFFFFFF" />
+        <SolidColorBrush x:Key="cardBrush" Color="#0DFFFFFF" />
+        <SolidColorBrush x:Key="cardStrokeBrush" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="subtleBrush" Color="#0FFFFFFF" />
+        <SolidColorBrush x:Key="subtleStrongBrush" Color="#1AFFFFFF" />
+        <SolidColorBrush x:Key="dividerBrush" Color="#14FFFFFF" />
+        <SolidColorBrush x:Key="footerBrush" Color="#33000000" />
+        <SolidColorBrush x:Key="scrimBrush" Color="#B3000000" />
+        <FontFamily x:Key="displayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+        <FontFamily x:Key="smallFont">Segoe UI Variable Small, Segoe UI</FontFamily>
+
+        <Style x:Key="body" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource text2Brush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="20" />
+        </Style>
+
+        <Style x:Key="small" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource text3Brush}" />
+            <Setter Property="FontFamily" Value="{StaticResource smallFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style x:Key="label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <Style x:Key="card" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource cardBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource cardStrokeBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+
+        <Style x:Key="accentButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource onAccentBrush}" />
+            <Setter Property="Background" Value="{StaticResource accentBrush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="18,7,18,8" />
+            <Setter Property="MinWidth" Value="104" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="chrome" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="#33FFFFFF">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="{StaticResource accentHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="{StaticResource accentPressedBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="{StaticResource text1Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="chrome" Property="Background" Value="{StaticResource subtleBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource text4Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="plainButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
+            <Setter Property="Background" Value="{StaticResource subtleBrush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="16,7,16,8" />
+            <Setter Property="MinWidth" Value="96" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="chrome" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="{StaticResource cardStrokeBrush}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="{StaticResource subtleStrongBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="#0AFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="{StaticResource text1Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{StaticResource text4Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="dangerButton" TargetType="Button" BasedOn="{StaticResource accentButton}">
+            <Setter Property="Background" Value="#FFE5484D" />
+            <Setter Property="Foreground" Value="#FFFFFFFF" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="chrome" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="#33FFFFFF">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="#FFEC5D62" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="chrome" Property="Background" Value="#FFC93C41" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="{StaticResource text1Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="chrome" Property="Background" Value="{StaticResource subtleBrush}" />
+                                <Setter Property="Foreground" Value="{StaticResource text4Brush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="linkButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource accentTextBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="text" Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}" />
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="text" Property="TextDecorations" Value="Underline" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="text" Property="TextDecorations" Value="Underline" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="check" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="box" Width="20" Height="20" CornerRadius="4" BorderThickness="1" BorderBrush="#73FFFFFF" Background="#0FFFFFFF" VerticalAlignment="Top" Margin="0,0,0,0">
+                                <Path x:Name="mark" Data="M 4,9.5 L 7.5,13 L 14,6" Stroke="{StaticResource onAccentBrush}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Visibility="Collapsed" />
+                            </Border>
+                            <ContentPresenter Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Top" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="box" Property="BorderBrush" Value="#B3FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="box" Property="Background" Value="{StaticResource accentBrush}" />
+                                <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource accentBrush}" />
+                                <Setter TargetName="mark" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="box" Property="BorderBrush" Value="{StaticResource text1Brush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.6" />
+                                <Setter Property="Cursor" Value="Arrow" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="field" TargetType="TextBox">
+            <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
+            <Setter Property="Background" Value="#0FFFFFFF" />
+            <Setter Property="BorderBrush" Value="#29FFFFFF" />
+            <Setter Property="CaretBrush" Value="{StaticResource text1Brush}" />
+            <Setter Property="SelectionBrush" Value="{StaticResource accentBrush}" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="8,7" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="chrome" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="#4DFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="chrome" Property="BorderBrush" Value="{StaticResource accentBrush}" />
+                                <Setter TargetName="chrome" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="bar" TargetType="ProgressBar">
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Foreground" Value="{StaticResource accentBrush}" />
+            <Setter Property="Background" Value="#1FFFFFFF" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" CornerRadius="3" Background="{TemplateBinding Background}" />
+                            <Border x:Name="PART_Indicator" CornerRadius="3" Background="{TemplateBinding Foreground}" HorizontalAlignment="Left" />
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="bullet" TargetType="Ellipse">
+            <Setter Property="Width" Value="6" />
+            <Setter Property="Height" Value="6" />
+            <Setter Property="Fill" Value="{StaticResource accentBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+            <Setter Property="Margin" Value="2,7,12,0" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="32,26,32,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Image Source="pack://application:,,,/Assets/lance.png" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="titleText" Text="Instalar o Lance" FontFamily="{StaticResource displayFont}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource text1Brush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="subtitleText" Text="Clipes da tela com a placa NVIDIA" Style="{StaticResource small}" FontSize="13" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="32,22,32,20">
+
+            <StackPanel x:Name="welcomePage" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource body}" Text="O Lance guarda os últimos minutos da tela o tempo todo e salva um clipe quando você aperta um atalho ou fala &quot;Jarvis, clipa&quot;. Grava com o encoder da placa NVIDIA, sem pesar no jogo." />
+                <Border Style="{StaticResource card}" Margin="0,16,0,0">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource label}" Text="O que vai ser instalado" Margin="0,0,0,10" />
+                        <DockPanel Margin="0,0,0,6">
+                            <Ellipse Style="{StaticResource bullet}" />
+                            <TextBlock Style="{StaticResource body}" Text="Lance: a janela do app e o motor de gravação, que fica na bandeja" />
+                        </DockPanel>
+                        <DockPanel Margin="0,0,0,6">
+                            <Ellipse Style="{StaticResource bullet}" />
+                            <TextBlock Style="{StaticResource body}" Text="FFmpeg, para a prévia e a exportação dos clipes" />
+                        </DockPanel>
+                        <DockPanel>
+                            <Ellipse Style="{StaticResource bullet}" />
+                            <TextBlock Style="{StaticResource body}" Text="Vosk e o modelo de voz em português, para os comandos de voz" />
+                        </DockPanel>
+                        <TextBlock x:Name="sizeText" Style="{StaticResource small}" Margin="0,12,0,0" Text="Espaço necessário: 276 MB" />
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="upgradeText" Style="{StaticResource small}" Foreground="{StaticResource accentTextBrush}" Margin="2,10,0,0" Visibility="Collapsed" />
+                <Border x:Name="runtimeCard" Style="{StaticResource card}" Background="{StaticResource accentSoftBrush}" BorderBrush="{StaticResource accentStrokeBrush}" Margin="0,12,0,0" Padding="16,12" Visibility="Collapsed">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource label}" Text="Falta o .NET Desktop Runtime 10" />
+                            <TextBlock Style="{StaticResource small}" Foreground="{StaticResource text2Brush}" Margin="0,3,0,0" Text="A janela do Lance precisa dele; o motor de gravação funciona sem. Dá para instalar agora e baixar o .NET depois." />
+                        </StackPanel>
+                        <Button x:Name="runtimeButton" Grid.Column="1" Style="{StaticResource plainButton}" Content="Baixar o .NET 10" Margin="14,0,0,0" VerticalAlignment="Center" Click="onRuntimeDownload" />
+                    </Grid>
+                </Border>
+                <TextBlock x:Name="otherText" Style="{StaticResource small}" Margin="2,10,0,0" Visibility="Collapsed" />
+            </StackPanel>
+
+            <StackPanel x:Name="optionsPage" Visibility="Collapsed">
+                <TextBlock Style="{StaticResource label}" Text="Pasta de instalação" />
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="dirBox" Style="{StaticResource field}" TextChanged="onDirChanged" />
+                    <Button Grid.Column="1" Style="{StaticResource plainButton}" Content="Procurar..." Margin="8,0,0,0" Click="onBrowse" />
+                </Grid>
+                <TextBlock x:Name="dirError" Style="{StaticResource small}" Foreground="{StaticResource criticalBrush}" Margin="2,6,0,0" Visibility="Collapsed" />
+                <TextBlock x:Name="dirHint" Style="{StaticResource small}" Margin="2,6,0,0" Text="Configurações e clipes ficam fora desta pasta e continuam lá quando você atualiza o Lance." />
+                <Border Style="{StaticResource card}" Margin="0,18,0,0" Padding="16,16,16,4">
+                    <StackPanel>
+                        <CheckBox x:Name="startMenuCheck" Style="{StaticResource check}" IsChecked="True" IsEnabled="False">
+                            <StackPanel>
+                                <TextBlock Text="Atalho no Menu Iniciar" />
+                                <TextBlock Style="{StaticResource small}" Text="Sempre criado." Margin="0,2,0,0" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox x:Name="desktopCheck" Style="{StaticResource check}" IsChecked="True">
+                            <TextBlock Text="Atalho na Área de Trabalho" />
+                        </CheckBox>
+                        <CheckBox x:Name="autostartCheck" Style="{StaticResource check}" IsChecked="True">
+                            <StackPanel>
+                                <TextBlock Text="Iniciar com o Windows" />
+                                <TextBlock Style="{StaticResource small}" Text="Abre escondido na bandeja, já guardando o buffer de replay." Margin="0,2,0,0" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox x:Name="launchCheck" Style="{StaticResource check}" IsChecked="True">
+                            <TextBlock Text="Abrir o Lance ao terminar" />
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="uninstallPage" Visibility="Collapsed">
+                <TextBlock x:Name="uninstallText" Style="{StaticResource body}" />
+                <Border Style="{StaticResource card}" Margin="0,16,0,0" Padding="16,16,16,4">
+                    <StackPanel>
+                        <CheckBox x:Name="configCheck" Style="{StaticResource check}">
+                            <StackPanel>
+                                <TextBlock Text="Apagar também as configurações" />
+                                <TextBlock x:Name="configPathText" Style="{StaticResource small}" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </CheckBox>
+                        <CheckBox x:Name="clipsCheck" Style="{StaticResource check}" Checked="onClipsToggled" Unchecked="onClipsToggled">
+                            <StackPanel>
+                                <TextBlock Text="Apagar também meus clipes e gravações" />
+                                <TextBlock x:Name="clipsPathText" Style="{StaticResource small}" Margin="0,2,0,0" />
+                                <TextBlock x:Name="clipsWarning" Style="{StaticResource small}" Foreground="{StaticResource criticalBrush}" Margin="0,6,0,0" Text="Atenção: eles são apagados de vez e não vão para a Lixeira." />
+                            </StackPanel>
+                        </CheckBox>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel x:Name="progressPage" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,0,24">
+                <DockPanel>
+                    <TextBlock x:Name="percentText" DockPanel.Dock="Right" Style="{StaticResource small}" FontSize="13" Text="0%" VerticalAlignment="Bottom" />
+                    <TextBlock x:Name="statusText" Style="{StaticResource label}" FontWeight="Normal" FontSize="15" Text="Preparando..." TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <ProgressBar x:Name="progressBar" Style="{StaticResource bar}" Minimum="0" Maximum="100" Margin="0,12,0,0" />
+                <TextBlock x:Name="detailText" Style="{StaticResource small}" Margin="0,10,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+
+            <StackPanel x:Name="donePage" Visibility="Collapsed">
+                <StackPanel Orientation="Horizontal">
+                    <Grid Width="40" Height="40" VerticalAlignment="Top">
+                        <Ellipse x:Name="doneCircle" Fill="#296CCB5F" />
+                        <Path x:Name="doneMark" Data="M 12,20.5 L 17.5,26 L 28,15" Stroke="{StaticResource successBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" />
+                        <Path x:Name="failMark" Data="M 14,14 L 26,26 M 26,14 L 14,26" Stroke="{StaticResource criticalBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
+                    </Grid>
+                    <StackPanel Margin="16,0,0,0" Width="520">
+                        <TextBlock x:Name="doneHeading" Style="{StaticResource label}" FontSize="17" Text="Pronto" />
+                        <TextBlock x:Name="doneText" Style="{StaticResource body}" Margin="0,4,0,0" />
+                    </StackPanel>
+                </StackPanel>
+                <Border x:Name="tipsCard" Style="{StaticResource card}" Margin="0,18,0,0">
+                    <StackPanel x:Name="tipsPanel" />
+                </Border>
+                <Button x:Name="logButton" Style="{StaticResource linkButton}" Content="Abrir o registro (Lance-Setup.log)" HorizontalAlignment="Left" Margin="56,14,0,0" Visibility="Collapsed" Click="onOpenLog" />
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="2" Background="{StaticResource footerBrush}" BorderBrush="{StaticResource dividerBrush}" BorderThickness="0,1,0,0" Padding="32,14">
+            <DockPanel LastChildFill="False">
+                <TextBlock x:Name="footerText" DockPanel.Dock="Left" Style="{StaticResource small}" Foreground="{StaticResource text4Brush}" VerticalAlignment="Center" />
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <Button x:Name="backButton" Style="{StaticResource plainButton}" Content="Voltar" Margin="0,0,8,0" Click="onBack" />
+                    <Button x:Name="nextButton" Style="{StaticResource accentButton}" Content="Avançar" IsDefault="True" Click="onNext" />
+                    <Button x:Name="cancelButton" Style="{StaticResource plainButton}" Content="Cancelar" Margin="8,0,0,0" IsCancel="True" Click="onCancel" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Grid x:Name="questionOverlay" Grid.RowSpan="3" Background="{StaticResource scrimBrush}" Visibility="Collapsed">
+            <Border Background="#FF2A2A2D" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="8" Padding="24,22" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock x:Name="questionTitle" Style="{StaticResource label}" FontSize="17" TextWrapping="Wrap" Text="O Lance está aberto. Fechar e continuar?" />
+                    <TextBlock x:Name="questionText" Style="{StaticResource body}" Margin="0,8,0,0" Text="Se ele estiver salvando um clipe, o instalador espera terminar. Suas configurações e clipes não são tocados." />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                        <Button x:Name="questionNo" Style="{StaticResource plainButton}" Content="Cancelar" Margin="0,0,8,0" Click="onQuestionNo" />
+                        <Button x:Name="questionYes" Style="{StaticResource accentButton}" Content="Fechar e continuar" Click="onQuestionYes" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

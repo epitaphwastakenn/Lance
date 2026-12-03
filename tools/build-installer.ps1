@@ -7,7 +7,10 @@ $dist = [IO.Path]::GetFullPath($dist).TrimEnd('\')
 if (-not $output) { $output = Join-Path (Split-Path -Parent $dist) 'Lance-Setup.exe' }
 $output = [IO.Path]::GetFullPath($output)
 $project = Join-Path $repo 'installer\LanceSetup\LanceSetup.csproj'
-if (-not $work) { $work = Join-Path ([IO.Path]::GetTempPath()) 'lance-setup-build' }
+if (-not $work) {
+    $scratch = if ($env:LanceScratch) { $env:LanceScratch } else { Join-Path $repo 'out\installer' }
+    $work = Join-Path $scratch 'setup-build'
+}
 $work = [IO.Path]::GetFullPath($work)
 $excluded = @('Desinstalar.cmd', 'desinstalar.ps1')
 $magic = 'LANCEPKG'

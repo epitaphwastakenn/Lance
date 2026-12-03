@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <LanceScratch Condition="'$(LanceScratch)' == ''">$(MSBuildThisFileDirectory)..\out\installer\</LanceScratch>
+    <BaseIntermediateOutputPath>$(LanceScratch)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(LanceScratch)bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
