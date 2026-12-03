@@ -931,7 +931,7 @@ function cleanup([bool]$final) {
         if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force }
     }
     if ($final -and -not $keep) {
-        foreach ($n in $envNames) { [Environment]::SetEnvironmentVariable($n, $script:savedEnv[$n], 'Process') }
+        foreach ($n in $envNames) { if ($script:savedEnv[$n]) { Set-Item "env:$n" $script:savedEnv[$n] } else { Remove-Item "env:$n" -ErrorAction SilentlyContinue } }
         Start-Sleep -Seconds 1
         if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
         if (Test-Path -LiteralPath $work) { Write-Host "   could not delete all of $work" }

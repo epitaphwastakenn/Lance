@@ -116,6 +116,8 @@ if (-not $force -and ($output + '\').StartsWith($liveDist + '\', [StringComparis
     if ($live) { fail "o Lance está rodando de $liveDist (pid $($live.Id -join ', ')); empacote em outra pasta com -output ou passe -force" }
 }
 
+function restoreEnv([string]$name, $value) { if ($value) { Set-Item "env:$name" $value } else { Remove-Item "env:$name" -ErrorAction SilentlyContinue } }
+
 $coreExe = Join-Path $targetDir 'release\lance-core.exe'
 if (-not $skipBuild) {
     step "lance-core (cargo, release, alvo $targetDir, sem caminhos locais no exe)"
@@ -127,8 +129,8 @@ if (-not $skipBuild) {
     try { native { cargo build --release --locked -p lance-core --bin lance-core } }
     finally {
         Pop-Location
-        [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', $savedTarget, 'Process')
-        [Environment]::SetEnvironmentVariable('CARGO_ENCODED_RUSTFLAGS', $savedFlags, 'Process')
+        restoreEnv 'CARGO_TARGET_DIR' $savedTarget
+        restoreEnv 'CARGO_ENCODED_RUSTFLAGS' $savedFlags
     }
     if ($LASTEXITCODE -ne 0) { fail 'cargo build falhou' }
 
