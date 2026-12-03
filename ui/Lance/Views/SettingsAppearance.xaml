@@ -1,0 +1,12 @@
+<UserControl x:Class="Lance.Views.SettingsAppearance"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls">
+    <StackPanel>
+        <TextBlock Text="{DynamicResource appearance.window}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource appearance.backdrop}" description="{DynamicResource appearance.backdropDesc}" icon="Color24">
+            <ContentControl Content="{Binding backdrop}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+        </lc:SettingCard>
+        <TextBlock Text="{DynamicResource appearance.unsupported}" Style="{StaticResource textCaption}" Margin="2,8,0,0" Visibility="{Binding backdropSupported, Converter={StaticResource inverseBoolToVisibility}}" />
+    </StackPanel>
+</UserControl>

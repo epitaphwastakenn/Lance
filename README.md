@@ -1,347 +1,443 @@
 # Lance
 
-**Gravador de clipes de jogos para Windows, leve, com NVENC, áudio em várias faixas e comandos de voz em português.**
+**A lightweight game clip recorder for Windows: NVENC encoding, separate audio tracks, voice commands in English or Portuguese, and automatic updates.**
 
-[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](LICENSE)
-[![Plataforma: Windows 10/11 x64](https://img.shields.io/badge/plataforma-Windows%2010%2F11%20x64-0078D6)](#requisitos)
-[![GPU: NVIDIA NVENC](https://img.shields.io/badge/GPU-NVIDIA%20NVENC-76B900)](#requisitos)
-[![Rust 2024](https://img.shields.io/badge/Rust-edi%C3%A7%C3%A3o%202024-orange)](#compilando-a-partir-do-código)
-[![.NET 10 WPF](https://img.shields.io/badge/.NET%2010-WPF-512BD4)](#compilando-a-partir-do-código)
+[Português (Brasil)](README.pt-BR.md)
 
-> **English summary.** Lance is a lightweight game-clip recorder for Windows with NVIDIA GPUs. It keeps a replay buffer encoded on the GPU (NVENC, zero-copy), saves clips by hotkey, tray menu or Portuguese voice command, and writes MKV files with a separate audio track per source group (game, Discord, microphone, any app). The UI and voice commands are in Brazilian Portuguese; the code is MIT-licensed.
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Platform: Windows 10/11 x64](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6)](#requirements)
+[![GPU: NVIDIA NVENC](https://img.shields.io/badge/GPU-NVIDIA%20NVENC-76B900)](#requirements)
+[![Rust 2024](https://img.shields.io/badge/Rust-2024%20edition-orange)](#building-from-source)
+[![.NET 10 WPF](https://img.shields.io/badge/.NET%2010-WPF-512BD4)](#building-from-source)
 
 ---
 
-## Sumário
+## Contents
 
-- [O que é](#o-que-é)
-- [Recursos](#recursos)
-- [Requisitos](#requisitos)
-- [Instalação](#instalação)
-- [Primeiro uso](#primeiro-uso)
-- [Atalhos padrão](#atalhos-padrão)
-- [Comandos de voz](#comandos-de-voz)
-- [Áudio em várias faixas](#áudio-em-várias-faixas)
-- [Exportação](#exportação)
-- [Desempenho](#desempenho)
-- [Anticheat](#anticheat)
-- [Arquitetura](#arquitetura)
-- [Compilando a partir do código](#compilando-a-partir-do-código)
-- [Estrutura do repositório](#estrutura-do-repositório)
-- [Limitações conhecidas](#limitações-conhecidas)
-- [Contribuindo](#contribuindo)
-- [Licença](#licença)
+- [What it is](#what-it-is)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Install](#install)
+- [Updates](#updates)
+- [First use](#first-use)
+- [Default hotkeys](#default-hotkeys)
+- [Voice commands](#voice-commands)
+- [Multi-track audio](#multi-track-audio)
+- [Export](#export)
+- [Performance](#performance)
+- [Anti-cheat](#anti-cheat)
+- [Architecture](#architecture)
+- [Building from source](#building-from-source)
+- [Releasing](#releasing)
+- [Repository layout](#repository-layout)
+- [Known limitations](#known-limitations)
+- [Contributing](#contributing)
+- [License](#license)
 
-## O que é
+## What it is
 
-O Lance grava clipes e gravações da tela usando o encoder de vídeo da placa NVIDIA (NVENC). Ele mantém sempre os últimos minutos de jogo num buffer de replay e salva um clipe quando você aperta um atalho, clica no ícone da bandeja ou fala, por exemplo, "Jarvis, clipe os últimos 2 minutos". Não faz transmissão ao vivo.
+Lance records clips and recordings of your screen with the video encoder on your NVIDIA graphics card (NVENC). It always keeps the last few minutes of gameplay in a replay buffer and saves a clip when you press a hotkey, click the tray icon or say, for example, "Jarvis, clip the last 2 minutes". It does not stream.
 
-O projeto tem três prioridades, nesta ordem:
+The project has three priorities, in this order:
 
-1. **Pesar o mínimo no FPS do jogo.** A imagem capturada vai direto da GPU para o encoder, sem cópia para a CPU, sem preview e sem composição.
-2. **Saída correta e sincronizada:** vídeo mais várias faixas de áudio no mesmo relógio.
-3. **Interface simples e com cara de Windows**, em português.
+1. **The smallest possible cost to game FPS.** Captured frames go straight from the GPU to the encoder: no copy to the CPU, no preview, no compositing.
+2. **Correct, in-sync output:** video plus several audio tracks on the same clock.
+3. **A simple, native-looking Windows interface**, in English (the default) or Brazilian Portuguese.
 
-## Recursos
+## Features
 
-- **Buffer de replay** sempre ligado (padrão: 10 minutos, em disco) e **gravação manual** que roda ao mesmo tempo que o buffer.
-- **Encoder NVENC** com H.264, HEVC (padrão) e AV1, 30/60/120/144 fps, resolução nativa, 1080p ou 720p.
-- **Captura** por Windows Graphics Capture ou DXGI Desktop Duplication. No modo Automático, usa WGC e cai para Desktop Duplication quando necessário. Funciona em tela cheia exclusiva e em janela sem bordas.
-- **Áudio em várias faixas** (até 8): sistema, microfone, um aplicativo específico (por exemplo o Discord) ou "outros apps". Cada faixa sai separada no MKV.
-- **Comandos de voz em português**, reconhecidos localmente com o Vosk, com palavra de ativação configurável e calibrável.
-- **Atalhos globais** e **menu na bandeja** para clipar, gravar, ligar a voz e pausar o buffer.
-- **Biblioteca de clipes** com miniaturas, renomear, apagar (para a Lixeira) e abrir no editor.
-- **Editor** com preview, forma de onda por faixa, corte de início e fim, mixer (volume em dB, mudo, solo, medidores ao vivo, LUFS e true peak por faixa e da mixagem) e "Normalizar (-14 LUFS)".
-- **Exportação** com presets prontos, incluindo um que cabe no limite de 10 MB do Discord.
-- **Muxer Matroska próprio** em Rust: o arquivo continua reproduzível mesmo se a escrita for interrompida.
-- Sons curtos de confirmação (clipe salvo, gravação ligada/desligada, voz ouvida, erro).
+- **Replay buffer** that is always on (default: 10 minutes, on disk), plus **manual recording** that runs at the same time as the buffer.
+- **NVENC encoder** with H.264, HEVC (default) and AV1, at 30/60/120/144 fps, native resolution, 1080p or 720p.
+- **Capture** through Windows Graphics Capture or DXGI Desktop Duplication. In Automatic mode Lance uses WGC and falls back to Desktop Duplication when needed. Works in exclusive fullscreen and in borderless windows.
+- **Multi-track audio** (up to 8 tracks): the whole system, a microphone, one specific app (Discord, for example) or "other apps". Each track is saved separately in the MKV.
+- **Voice commands in English or Portuguese**, recognized locally with Vosk, with a configurable wake word that you can calibrate to your voice.
+- **Global hotkeys** and a **tray menu** to clip, record, turn voice on or off and pause the buffer.
+- **Clip library** with thumbnails, rename, delete (to the Recycle Bin) and open in the editor.
+- **Editor** with preview, a waveform per track, start and end trim, a mixer (volume in dB, mute, solo, live meters, LUFS and true peak per track and for the mix) and "Normalize mix to −14 LUFS".
+- **Export** with ready-made presets, including one that fits Discord's 10 MB limit.
+- **Automatic updates** from this repository's GitHub releases. Downloads are checked against the published SHA-256, and settings, clips and hotkeys are kept.
+- **English interface by default**, with Português (Brasil) available in Settings. The window, the tray menu and Lance's messages switch right away.
+- **What's new** window that shows what changed in each version.
+- **Mica or Acrylic glass** window background on Windows 11 (Mica by default), or a solid background.
+- **Close prompt**: closing the window asks whether to keep Lance running in the tray or quit, and can remember the answer.
+- **Installer** (`Lance-Setup.exe`) that installs for the current user without administrator rights, and a **portable** zip.
+- **Custom Matroska muxer** written in Rust: the file stays playable even if writing is interrupted.
+- Short confirmation sounds (clip saved, recording on/off, voice heard, error).
 
-## Requisitos
+## Requirements
 
-| Item | Detalhe |
+| Item | Details |
 |---|---|
-| Sistema | Windows 10 ou 11, x64. O desenvolvimento e os testes foram feitos no Windows 11. |
-| Placa de vídeo | NVIDIA com NVENC e [driver recente](https://www.nvidia.com/Download/index.aspx). H.264 funciona em qualquer placa com NVENC; HEVC precisa de GTX 10xx ou mais nova; AV1 precisa de RTX 40xx ou mais nova. O suporte é verificado ao abrir o encoder. |
-| .NET | [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) para a janela (`Lance.exe`). O motor (`lance-core.exe`) não precisa de .NET. |
-| Visual C++ | Não precisa do Visual C++ Redistributable. |
-| Windows edição N | Instale o Media Feature Pack, que fornece o encoder AAC. |
-| Disco | O buffer padrão (10 min a 50 Mbps) ocupa até cerca de 3,75 GB em `%LOCALAPPDATA%\Lance\buffer`. |
-| Permissões | Não precisa de administrador. |
+| System | Windows 10 or 11, x64. Development and testing were done on Windows 11. |
+| Graphics card | NVIDIA with NVENC and a [recent driver](https://www.nvidia.com/Download/index.aspx). H.264 works on any card with NVENC; HEVC needs a GTX 10xx or newer; AV1 needs an RTX 40xx or newer. Support is checked when the encoder opens. |
+| .NET | [.NET Desktop Runtime 10 (x64)](https://dotnet.microsoft.com/download/dotnet/10.0) for the window (`Lance.exe`). The engine (`lance-core.exe`) does not need .NET. The installer checks for the runtime and links to Microsoft's download page if it is missing. |
+| Visual C++ | The Visual C++ Redistributable is not needed. |
+| Windows N editions | Install the Media Feature Pack, which provides the AAC encoder. |
+| Disk | The default buffer (10 min at 50 Mbps) takes up to about 3.75 GB in `%LOCALAPPDATA%\Lance\buffer`. |
+| Permissions | No administrator rights needed. |
+| Glass background | Mica and Acrylic need Windows 11. On Windows 10 Lance uses a solid background. |
 
-## Instalação
+## Install
 
-### Baixando
+Download from the [Releases](https://github.com/epitaphwastakenn/Lance/releases) page. Each release has:
 
-A página de [Releases](https://github.com/epitaphwastakenn/Lance/releases) vai ter duas opções:
-
-- **`Lance-Setup.exe`**: instalador.
-- **Zip portátil**: extraia a pasta `Lance` onde quiser (por exemplo `C:\Programas\Lance`) e abra o `Lance.exe`. Para remover, use o `Desinstalar.cmd` que vem na pasta.
-
-Os dois trazem o FFmpeg, o Vosk, o modelo de voz em português e os textos de licença de todos os componentes.
-
-### Compilando
-
-Veja [Compilando a partir do código](#compilando-a-partir-do-código).
-
-## Primeiro uso
-
-1. Abra o `Lance.exe`. A janela abre e inicia o motor, que fica no ícone da bandeja, perto do relógio.
-2. Em **Configurações > Vídeo**, confira o monitor. O padrão é o monitor principal do Windows; escolha o monitor do jogo se for outro. O Lance grava só o monitor escolhido.
-3. Em **Configurações > Áudio e faixas**, confira as faixas.
-4. Para abrir junto com o Windows: **Configurações > Geral**. Ele inicia escondido na bandeja.
-
-Fechar a janela não para o buffer nem a gravação: o motor continua na bandeja. Para desligar tudo, clique com o botão direito no ícone da bandeja e escolha **Sair**. Ao sair, o Lance espera os clipes pendentes terminarem de salvar.
-
-### Onde ficam os arquivos
-
-| O quê | Onde |
+| File | What it is |
 |---|---|
-| Clipes | `Vídeos\Lance\Lance_AAAA-MM-DD_HH-mm-ss.mkv`, mais um `.lance.json` com o corte e a mixagem |
-| Gravações | `Vídeos\Lance\Gravacoes` |
-| Exportações | `Vídeos\Lance\Exportados` |
-| Configurações | `%APPDATA%\Lance\config.json` (há um `.bak` se o arquivo corromper) |
+| `Lance-Setup.exe` | Installer. Recommended. |
+| `Lance-<version>-portable.zip` | Portable copy: a `Lance` folder you can put anywhere. |
+| `SHA256SUMS.txt` | SHA-256 of the two files above. |
+
+Both include FFmpeg, Vosk, the English and Portuguese voice models and the license texts of every component.
+
+### Installer
+
+1. Run `Lance-Setup.exe`. It does not ask for administrator rights. It installs to `%LOCALAPPDATA%\Programs\Lance` (you can pick another folder), adds a Start menu shortcut and, if you leave it checked, a desktop shortcut, and starts Lance with Windows.
+2. At the end, Lance opens.
+
+The installer is shown in English or Portuguese, following the Windows display language, and has buttons to switch. If you switch it to Português on a new install, Lance itself also starts in Portuguese; otherwise Lance starts in English and the language can be changed in Settings.
+
+Running a newer `Lance-Setup.exe` over an existing copy updates it in place and keeps settings, clips and hotkeys. To uninstall, use Windows Settings > Apps > Installed apps > Lance (the program folder has `Uninstall Lance.exe`). Settings and clips are deleted only if you tick those boxes.
+
+The binaries are not code-signed, so Windows SmartScreen may warn before the first run. See [Security model](docs/UPDATES.md#security-model) for what is verified instead.
+
+### Portable
+
+Extract the zip and put the `Lance` folder anywhere (for example `C:\Apps\Lance`), then open `Lance.exe`. To remove it: tray > Exit, double-click `Uninstall.cmd` in the folder (it removes start with Windows and deletes the buffer, logs and cache, and asks before deleting settings and clips), then delete the folder.
+
+## Updates
+
+Lance 1.0.0 and later update themselves from this repository's [GitHub releases](https://github.com/epitaphwastakenn/Lance/releases):
+
+- About a minute after it starts (unless it checked in the last 30 minutes), and then about every 6 hours, Lance asks GitHub for the latest release. Drafts and prereleases are ignored, and only versions newer than the one you have are offered.
+- A new version downloads in the background, at up to 4 MB/s, and is checked against the SHA-256 in the release's `SHA256SUMS.txt`. A file that does not match is deleted.
+- The update installs the next time Lance starts in the background (for example when you sign in to Windows), before capture begins. You can also install it right away with **Update now** in the update notice in the window, in **What's new**, or in the tray menu (**Update to x.y.z**).
+- It never installs while you are recording, saving a clip or testing voice.
+- Settings, clips, recordings and hotkeys are kept. Portable copies are updated in their own folder.
+- Settings > General > Updates: turn checking or automatic updates off, check now, skip a version, or open the release page. With automatic updates off, Lance only tells you a new version exists; **Update now** still downloads and installs it.
+
+Lance 0.1.x has no updater: install 1.0.0 once by hand with `Lance-Setup.exe`. It updates that copy in place.
+
+Details, the release procedure and the security model are in [`docs/UPDATES.md`](docs/UPDATES.md).
+
+## First use
+
+1. Open Lance. The window opens and starts the engine, which lives in the tray icon next to the clock.
+2. In **Settings > Video**, check the monitor. The default is the Windows primary monitor; pick your game's monitor if it is another one. Lance records only the chosen monitor.
+3. In **Settings > Audio and tracks**, check the tracks.
+4. To use Portuguese, choose **Português (Brasil)** in **Settings > General > App language**. Voice commands follow the app language unless you pick another one in **Settings > Voice**.
+5. Start with Windows is in **Settings > General > Startup**. Lance then starts hidden in the tray.
+
+The first time you close the window, Lance asks whether to **Minimize to tray** (hotkeys, voice and the buffer keep working) or **Quit completely**, and can remember the answer. Change it later in **Settings > General > When you close the window**. To stop everything at any time, right-click the tray icon and choose **Exit**. When exiting, Lance waits for pending clips to finish saving.
+
+A full user guide is in [`docs/GUIDE.md`](docs/GUIDE.md) (Portuguese: [`docs/GUIA.md`](docs/GUIA.md)).
+
+### Where files go
+
+| What | Where |
+|---|---|
+| Clips | `Videos\Lance\Lance_YYYY-MM-DD_HH-mm-ss.mkv`, plus a `.lance.json` with the trim and the mix |
+| Recordings | `Videos\Lance\Recordings` (or `Videos\Lance\Gravacoes`, if that folder already exists) |
+| Exports | `Videos\Lance\Exports` (or `Videos\Lance\Exportados`, if that folder already exists) |
+| Settings | `%APPDATA%\Lance\config.json` (there is a `.bak` if the file gets corrupted) |
 | Buffer | `%LOCALAPPDATA%\Lance\buffer` |
-| Logs | `%LOCALAPPDATA%\Lance\logs\core.log` e `ui.log` (**Configurações > Geral > Abrir registros**) |
+| Downloaded updates | `%LOCALAPPDATA%\Lance\updates` |
+| Logs | `%LOCALAPPDATA%\Lance\logs\core.log` and `ui.log` (**Settings > General > Open logs**) |
 
-O buffer guarda o que estava na tela e no microfone nos últimos minutos. Trate essa pasta como dado sensível.
+The buffer holds what was on screen and on the microphone in the last few minutes. Treat that folder as sensitive data.
 
-### Padrões de vídeo
+### Video defaults
 
-| Configuração | Padrão |
+| Setting | Default |
 |---|---|
 | Codec | HEVC |
-| Taxa de quadros | 60 fps |
-| Resolução | nativa |
-| Qualidade | Alta: VBR, 50 Mbps de média e 75 Mbps de pico (também há Equilibrada 35, Máxima 80 e Personalizada) |
-| Intervalo de keyframe | 1 s |
-| Cursor no vídeo | desligado |
-| Método de captura | Automático |
-| Buffer | ligado, 10 min, em disco |
-| Áudio | 48 kHz, AAC 192 kbps |
+| Frame rate | 60 fps |
+| Resolution | native |
+| Quality | High: VBR, 50 Mbps average and 75 Mbps peak (also Balanced 35, Maximum 80 and Custom) |
+| Keyframe interval | 1 s |
+| Cursor in the video | off |
+| Capture method | Automatic |
+| Buffer | on, 10 min, on disk |
+| Audio | 48 kHz, AAC 192 kbps |
 
-## Atalhos padrão
+## Default hotkeys
 
-| Atalho | Ação |
+| Hotkey | Action |
 |---|---|
-| `Alt+F10` | Clipe dos últimos 2 minutos |
-| `Alt+F11` | Clipe dos últimos 30 segundos |
-| `Alt+F9` | Começa ou para uma gravação |
+| `Alt+F10` | Clip the last 2 minutes |
+| `Alt+F11` | Clip the last 30 seconds |
+| `Alt+F9` | Start or stop a recording |
 
-Em **Configurações > Atalhos** dá para criar outros (com outras durações), ligar ou desligar a voz e pausar ou retomar o buffer. Se outro programa já usar a combinação, o Lance avisa.
+In **Settings > Shortcuts** you can add more (with other lengths), toggle voice and pause or resume the buffer. Lance warns you if another program already uses the combination.
 
-A bandeja tem: Abrir Lance, Clipar agora (2 min), Iniciar/Parar gravação, Voz: ligada/desligada, Pausar/Retomar buffer e Sair.
+The tray menu has: Open Lance, Clip now (2 min), Start/Stop recording, Voice: on/off, Pause/Resume buffer, Update to x.y.z (when a new version is available) and Exit.
 
-## Comandos de voz
+## Voice commands
 
-A voz vem ligada. Um comando só é aceito quando a frase **começa com a palavra de ativação**, que por padrão é **"Jarvis"**. O modelo costuma ouvir "Jarvis" como "jarbas", então esse apelido já vem incluído.
+Voice is on by default. A command is accepted only when the phrase **starts with the wake word**, which is **"Jarvis"** by default. The command language follows the app language; to speak the other language, change **Settings > Voice > Voice command language**. Copies updated from 0.1.x keep Portuguese voice commands.
 
-| Você fala | O que acontece |
+### English
+
+| You say | What happens |
 |---|---|
-| "Jarvis, clipe os últimos 2 minutos" | Clipe de 2 min |
-| "Jarvis, grava os últimos trinta segundos" | Clipe de 30 s |
-| "Jarvis, salva os últimos 30 segundos" | Clipe de 30 s |
-| "Jarvis, clipe isso" | Clipe com a duração padrão (60 s) |
-| "Jarvis, um minuto e meio" | Clipe de 90 s |
-| "Jarvis, corta de três minutos atrás" | Clipe de 3 min |
-| "Jarvis, começa a gravar" | Inicia uma gravação |
-| "Jarvis, para a gravação" | Para a gravação |
+| "Jarvis, clip the last 2 minutes" | 2 min clip |
+| "Jarvis, save the last 30 seconds" | 30 s clip |
+| "Jarvis, clip that" | Clip with the default length (60 s) |
+| "Jarvis, clip a minute and a half" | 90 s clip |
+| "Jarvis, grab the previous ten seconds" | 10 s clip |
+| "Jarvis, clip from three minutes ago" | 3 min clip |
+| "Jarvis, start recording" | Starts a recording |
+| "Jarvis, stop recording" | Stops the recording |
 
-- **Verbos de clipe:** clipe, clip, grava, salva, corta. Falar "clipa" também funciona, porque o modelo ouve como "clipe".
-- **Durações:** "últimos N minutos/segundos", "(isso) até N minutos atrás", "N segundos", "um minuto e meio", "dois minutos e trinta segundos". Os números vão até 199 (cento e noventa e nove) e as unidades são segundos, minutos e horas. O clipe nunca passa do que o buffer tem (padrão 10 min).
-- **Gravação:** começa / começar / inicia a gravar; para / parar / encerra / termina a gravação ou "de gravar".
-- Depois de cada comando há um intervalo (padrão 3 s). Palavras fora do vocabulário são ignoradas.
+- **Clip verbs:** clip, save, capture, grab, record. "Jarvis, record that" saves a clip; to start a recording, say "start recording".
+- **Lengths:** "the last / past / previous N seconds/minutes/hours", "N minutes ago", "a minute and a half", "half a minute", "two minutes and thirty seconds". Numbers go up to 199 ("one hundred and ninety-nine"). Saying only a length ("Jarvis, the last two minutes") also clips, as long as it is at least 5 seconds.
+- **Recording:** start / begin recording; stop / end / finish recording.
 
-Em **Configurações > Voz** há um **modo de teste** (mostra o que foi entendido sem salvar clipe), a **calibração** da palavra de ativação e a opção de adicionar outras palavras, inclusive de duas palavras, como "ei jarvis". Se o microfone escolhido estiver desconectado, o Lance usa o microfone padrão do Windows.
+### Portuguese
 
-O reconhecimento roda no seu computador (Vosk, modelo `vosk-model-small-pt-0.3`). Um detector de voz (WebRTC VAD) deixa o Vosk parado enquanto ninguém fala; a meta de projeto é menos de 0,5% de CPU nesse estado.
-
-## Áudio em várias faixas
-
-Cada clipe sai com uma faixa de áudio separada para cada grupo configurado, até 8. O padrão é:
-
-| Faixa | Conteúdo |
+| You say | What happens |
 |---|---|
-| Jogo e sistema | Tudo que toca no PC, menos os apps que têm faixa própria |
-| Discord | Só o Discord |
-| Microfone | O microfone padrão |
+| "Jarvis, clipe os últimos 2 minutos" | 2 min clip |
+| "Jarvis, grava os últimos trinta segundos" | 30 s clip |
+| "Jarvis, salva os últimos 30 segundos" | 30 s clip |
+| "Jarvis, clipe isso" | Clip with the default length (60 s) |
+| "Jarvis, um minuto e meio" | 90 s clip |
+| "Jarvis, corta de três minutos atrás" | 3 min clip |
+| "Jarvis, começa a gravar" | Starts a recording |
+| "Jarvis, para a gravação" | Stops the recording |
 
-Tipos de fonte:
+- **Clip verbs:** clipe, clip, grava, salva, corta. "Clipa" also works, because the model hears it as "clipe". The Portuguese model often hears "Jarvis" as "jarbas", so that alias is included.
+- **Lengths:** "últimos N minutos/segundos", "(isso) até N minutos atrás", "N segundos", "um minuto e meio", "dois minutos e trinta segundos". Numbers go up to 199 (cento e noventa e nove).
+- **Recording:** começa / começar / inicia a gravar; para / parar / encerra / termina a gravação.
 
-- **Sistema todo**: loopback da saída de áudio.
-- **Microfone**.
-- **Um aplicativo**: o som de um `.exe` e dos processos filhos dele. Se o app estiver fechado, a faixa grava silêncio e o app entra sozinho quando começar a tocar.
-- **Outros apps**: todo processo com sessão de áudio que não tem faixa própria.
+### In both languages
 
-Cada fonte tem ganho próprio, e os medidores mostram o nível de cada faixa ao vivo, para testar antes de jogar. O áudio é capturado em 48 kHz estéreo no mesmo relógio do vídeo e codificado em AAC-LC 192 kbps pelo Media Foundation.
+- Units are seconds, minutes and hours. A clip never goes past what the buffer holds (default 10 min).
+- After each command there is a cooldown (default 3 s). Words outside the vocabulary are ignored.
+- **Settings > Voice** has a **Recognition test** (shows what was understood without saving a clip), **Calibrate** for the wake word (kept per language), a **Recognition strictness** slider, the microphone, the default length and other wake words, including two-word ones such as "hey jarvis". If the chosen microphone is unplugged, Lance uses the Windows default microphone.
 
-## Exportação
+Recognition runs on your PC with Vosk (models `vosk-model-small-en-us-0.15` and `vosk-model-small-pt-0.3`). A voice activity detector (WebRTC VAD) keeps Vosk idle while nobody is speaking; the design target is under 0.5% CPU in that state.
 
-O editor exporta o trecho cortado com a mixagem que você ajustou:
+## Multi-track audio
 
-| Preset | Formato | Detalhes |
+Each clip has a separate audio track for every group you set up, up to 8. The default is:
+
+| Track | Content |
+|---|---|
+| Game and system | Everything that plays on the PC, except apps that have their own track |
+| Discord | Discord only |
+| Microphone | The default microphone |
+
+Source types:
+
+- **Whole system**: loopback of the audio output.
+- **Microphone**.
+- **An app**: the sound of one `.exe` and its child processes. If the app is closed, the track records silence, and the app joins by itself when it starts playing.
+- **Other apps**: every process with an audio session that has no track of its own.
+
+Each source has its own gain, and the meters show each track's level live so you can test before playing. Audio is captured at 48 kHz stereo on the same clock as the video and encoded as AAC-LC 192 kbps by Media Foundation.
+
+## Export
+
+The editor exports the trimmed range with the mix you set:
+
+| Preset | Format | Details |
 |---|---|---|
-| Compartilhar | MP4 H.264 (NVENC) | Uma faixa AAC mixada, `faststart` |
-| Alta qualidade | MP4 HEVC | Uma faixa AAC mixada |
-| Discord 10 MB | MP4 | Mira cerca de 9,4 MB, áudio 128 kbps, reduz a resolução se precisar |
-| Original | MKV | Cópia sem recodificar do trecho cortado, com todas as faixas separadas |
+| Share | MP4 H.264 (NVENC) | One mixed AAC track, `faststart` |
+| High quality | MP4 HEVC | One mixed AAC track |
+| Discord 10 MB | MP4 | Aims at about 9.4 MB, 128 kbps audio, lowers the resolution if needed |
+| Original | MKV | Copy of the trimmed range without re-encoding, every track kept separate |
 
-## Desempenho
+## Performance
 
-Qualquer programa que captura a tela pelas APIs do Windows (Lance, OBS, etc.) tira o jogo do modo de apresentação direta (*independent flip*) e passa a imagem pela composição do Windows. É daí que vem a maior parte do custo em FPS. O encoder NVENC em si custa quase nada.
+Any program that captures the screen through the Windows APIs (Lance, OBS and others) takes the game out of direct presentation (*independent flip*) and routes its frames through the Windows compositor. That is where most of the FPS cost comes from. The NVENC encoder itself costs almost nothing.
 
-Medições feitas durante o desenvolvimento, em jogos reais:
+Measured during development, in real games:
 
-- O Lance a 60 fps custou de **3% a 25% do FPS médio**, dependendo do jogo e da rodada, e piorou mais as quedas (1% low).
-- Um gravador no estilo OBS (Desktop Duplication) custou de **17% a 44%** nas mesmas condições.
-- Gravar um monitor diferente do monitor do jogo custou só **2% a 4%**.
+- Lance at 60 fps cost **3% to 25% of average FPS**, depending on the game and the run, and hurt the drops (1% low) more.
+- An OBS-style recorder (Desktop Duplication) cost **17% to 44%** under the same conditions.
+- Recording a monitor other than the game's cost only **2% to 4%**.
 
-Para pesar menos: grave a 30 fps, deixe o cursor desligado e grave em resolução nativa.
+To lower the cost: record at 30 fps, keep the cursor off and record at native resolution.
 
-## Anticheat
+## Anti-cheat
 
-O Lance foi escrito para não mexer em processos de jogo. O que o código faz e o que ele não faz:
+Lance was written not to touch game processes. What the code does and does not do:
 
-**Faz:**
+**Does:**
 
-- Captura a tela com Windows Graphics Capture ou DXGI Desktop Duplication, as APIs oficiais de captura do Windows.
-- Para montar as faixas de áudio, lista os processos (`CreateToolhelp32Snapshot`) e abre os que têm sessão de áudio só com `PROCESS_QUERY_LIMITED_INFORMATION`, para ler o nome do executável e o tempo de CPU.
-- Captura o som de um app com o *process loopback* do Windows (`ActivateAudioInterfaceAsync`), que entrega o áudio daquele processo sem abrir a memória dele.
-- Registra os atalhos com `RegisterHotKey`, numa janela só de mensagens.
+- Captures the screen with Windows Graphics Capture or DXGI Desktop Duplication, the official Windows capture APIs.
+- To build the audio tracks, lists processes (`CreateToolhelp32Snapshot`) and opens the ones with an audio session only with `PROCESS_QUERY_LIMITED_INFORMATION`, to read the executable name and CPU time.
+- Captures an app's sound with Windows *process loopback* (`ActivateAudioInterfaceAsync`), which delivers that process's audio without opening its memory.
+- Registers hotkeys with `RegisterHotKey`, on a message-only window.
+- For updates, lists processes (`EnumProcesses`) and opens them with `PROCESS_QUERY_LIMITED_INFORMATION` only to read the image path, to find its own `Lance.exe` and installer. The only network traffic is HTTPS to GitHub (`api.github.com`, `github.com` and `*.githubusercontent.com`), and none of it happens with **Check for new versions** turned off.
 
-**Não faz:** não injeta DLL nem código, não lê nem escreve memória de outros processos (`ReadProcessMemory`, `WriteProcessMemory`, `VirtualAllocEx`, `CreateRemoteThread` não aparecem no código), não instala hooks de teclado, mouse ou janela (`SetWindowsHookEx`, `SetWinEventHook`), não lê o teclado com `GetAsyncKeyState` nem com raw input, e o motor distribuído não usa `SendInput`.
+**Does not:** inject DLLs or code, read or write other processes' memory (`ReadProcessMemory`, `WriteProcessMemory`, `VirtualAllocEx` and `CreateRemoteThread` do not appear in the code), install keyboard, mouse or window hooks (`SetWindowsHookEx`, `SetWinEventHook`), or read the keyboard with `GetAsyncKeyState` or raw input. The shipped engine does not use `SendInput`.
 
-O código e os executáveis foram auditados com esse objetivo, mas **não há garantia** sobre o que um anticheat vai decidir no futuro. Use por sua conta.
+The code and the executables were audited with this goal, but **there is no guarantee** about what an anti-cheat will decide in the future. Use it at your own risk.
 
-## Arquitetura
+## Architecture
 
-O Lance são dois processos que conversam por um named pipe:
+Lance is two processes that talk over a named pipe, plus an installer that also applies updates:
 
 ```mermaid
 flowchart LR
-    UI["Lance.exe<br/>WPF .NET 10"] <-->|"JSON por linha<br/>\\.\pipe\lance-core"| CORE["lance-core.exe<br/>Rust"]
-    UI --> FF["ffmpeg.exe / ffprobe.exe<br/>preview, forma de onda, exportação"]
-    subgraph CORE_PIPE["dentro do lance-core"]
-        CAP["Captura<br/>WGC / DXGI (D3D11)"] -->|"textura NV12 na GPU"| ENC["NVENC<br/>H.264 / HEVC / AV1"]
-        AUD["Áudio<br/>WASAPI loopback, apps, mic"] --> AAC["AAC<br/>Media Foundation"]
-        ENC --> BUF["Buffer de replay<br/>blocos em disco ou RAM"]
+    UI["Lance.exe<br/>WPF .NET 10"] <-->|"line-delimited JSON<br/>\\.\pipe\lance-core"| CORE["lance-core.exe<br/>Rust"]
+    UI --> FF["ffmpeg.exe / ffprobe.exe<br/>preview, waveform, export"]
+    subgraph CORE_PIPE["inside lance-core"]
+        CAP["Capture<br/>WGC / DXGI (D3D11)"] -->|"NV12 texture on the GPU"| ENC["NVENC<br/>H.264 / HEVC / AV1"]
+        AUD["Audio<br/>WASAPI loopback, apps, mic"] --> AAC["AAC<br/>Media Foundation"]
+        ENC --> BUF["Replay buffer<br/>chunks on disk or in RAM"]
         AAC --> BUF
-        BUF --> MKV["Clipe / gravação<br/>muxer MKV"]
-        VOZ["Voz<br/>VAD + Vosk"] -->|"comando"| BUF
+        BUF --> MKV["Clip / recording<br/>MKV muxer"]
+        VOICE["Voice<br/>VAD + Vosk"] -->|"command"| BUF
+        UPD["Updater<br/>WinHTTP + SHA-256"]
     end
     CORE --- CORE_PIPE
+    UPD -->|"HTTPS: latest release,<br/>SHA256SUMS.txt, Lance-Setup.exe"| GH["GitHub Releases"]
+    UPD -->|"starts with /UPDATE,<br/>then the core exits"| SETUP["Lance-Setup.exe<br/>.NET Framework 4.8"]
+    SETUP -->|"replaces the program folder,<br/>starts the core again"| CORE
 ```
 
-| Processo | Papel |
+| Process | Role |
 |---|---|
-| `lance-core.exe` | Motor em Rust, sem console, instância única. Bandeja, atalhos, captura, encoder, áudio, buffer, clipes, gravação, voz e servidor IPC. |
-| `Lance.exe` | Interface WPF (.NET 10, WPF-UI, NAudio): configurações, biblioteca, editor e exportação. Inicia o motor se ele não estiver rodando. |
-| `ffmpeg.exe` / `ffprobe.exe` | FFmpeg 8.1 LGPL, usado só pela interface. Não roda enquanto você só joga. |
+| `lance-core.exe` | Rust engine, no console, single instance. Tray, hotkeys, capture, encoder, audio, buffer, clips, recording, voice, updater and IPC server. |
+| `Lance.exe` | WPF interface (.NET 10, WPF-UI, NAudio): settings, library, editor, export and What's new. Starts the engine if it is not running. |
+| `ffmpeg.exe` / `ffprobe.exe` | FFmpeg 8.1 LGPL, used only by the interface. It does not run while you only play. |
+| `Lance-Setup.exe` | Installer (.NET Framework 4.8, which ships with Windows): install, update in place and uninstall. In the program folder it is copied as `Uninstall Lance.exe`. |
 
-| Crate | Papel |
+| Crate | Role |
 |---|---|
-| `lance-ipc` | Tipos compartilhados: esquema de configuração, protocolo IPC e metadados do clipe (JSON em camelCase). É o contrato entre motor e interface. |
-| `lance-mkv` | Muxer Matroska em Rust puro (SeekHead, Cues, hvcC/avcC/av1C), intercala as faixas por pts. |
-| `lance-nvenc` | Encoder NVENC com carga dinâmica da `nvEncodeAPI64.dll` do driver. Bindings pré-gerados em `src/sys.rs`. |
-| `lance-capture` | Dispositivo D3D11, WGC e Desktop Duplication, conversão BGRA para NV12 na GPU (BT.709) e ritmo de quadros constante. |
-| `lance-audio` | Loopback WASAPI, loopback por processo, microfone, mixer para N faixas, AAC e medidores. |
-| `lance-voice` | Microfone a 16 kHz, VAD, Vosk, gramática e interpretação dos comandos em português, calibração. |
-| `lance-core` | O binário `lance-core`: orquestração, buffer, clipes, gravação, atalhos, bandeja, sons, IPC, configuração e logs. |
-| `tools/lance-bench` | Benchmark D3D11 sem limite de FPS, usado para medir o impacto da captura. Não é distribuído. |
+| `lance-ipc` | Shared types: config schema, IPC protocol, update state and clip metadata (camelCase JSON). The contract between engine and interface. |
+| `lance-mkv` | Pure Rust Matroska muxer (SeekHead, Cues, hvcC/avcC/av1C); interleaves tracks by pts. |
+| `lance-nvenc` | NVENC encoder that loads the driver's `nvEncodeAPI64.dll` at run time. Pre-generated bindings in `src/sys.rs`. |
+| `lance-capture` | D3D11 device, WGC and Desktop Duplication, BGRA to NV12 conversion on the GPU (BT.709) and constant frame pacing. |
+| `lance-audio` | WASAPI loopback, per-process loopback, microphone, mixer for N tracks, AAC and meters. |
+| `lance-voice` | 16 kHz microphone, VAD, Vosk, grammar and parsing of commands in English and Portuguese, calibration. |
+| `lance-core` | The `lance-core` binary: orchestration, buffer, clips, recording, hotkeys, tray, sounds, IPC, config, the English/Portuguese message catalog, the updater and logs. |
+| `tools/lance-bench` | Uncapped D3D11 benchmark used to measure capture cost. Not shipped. |
 
-O protocolo IPC está em [`docs/IPC.md`](docs/IPC.md). O pipe aceita conexões só do usuário atual (e do SYSTEM). Mais detalhes de projeto em [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) e [`docs/MODULES.md`](docs/MODULES.md).
+The IPC protocol is in [`docs/IPC.md`](docs/IPC.md). The pipe accepts connections only from the current user (and SYSTEM). More design details are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/MODULES.md`](docs/MODULES.md); the update system is in [`docs/UPDATES.md`](docs/UPDATES.md).
 
-## Compilando a partir do código
+## Building from source
 
-### Ferramentas
+### Tools
 
-- [Rust](https://rustup.rs) estável com suporte à edição 2024 (1.85 ou mais novo), alvo `x86_64-pc-windows-msvc`.
-- Visual Studio Build Tools com o workload de C++ (linker MSVC).
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
-- PowerShell e git.
+- [Rust](https://rustup.rs) stable, 1.88 or newer (2024 edition), target `x86_64-pc-windows-msvc`.
+- Visual Studio Build Tools with the C++ workload (MSVC linker).
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). It also builds the installer, which targets .NET Framework 4.8.
+- PowerShell and git.
 
-### Passos
+### Steps
 
 ```powershell
 git clone https://github.com/epitaphwastakenn/Lance.git
 cd Lance
 
-# 1. Baixa FFmpeg, Vosk e o modelo de voz para third_party\
+# 1. Downloads FFmpeg, Vosk and the two voice models into third_party\
 powershell -ExecutionPolicy Bypass -File tools\fetch-deps.ps1
 
-# 2. Motor
+# 2. Engine
 cargo build --release --locked -p lance-core --bin lance-core
 
-# 3. Interface (build de desenvolvimento)
+# 3. Interface (development build)
 dotnet build ui\Lance\Lance.csproj -c Release
 ```
 
-Esse motor de release só procura a voz ao lado do executável. Para testar a voz sem montar o pacote, copie `third_party\vosk` para `target\release\vosk` e `third_party\vosk-model` para `target\release\models\vosk-pt` (ou use `tools\package.ps1` e rode `dist\Lance\Lance.exe`). Pelo mesmo motivo, o item "Abrir Lance" da bandeja não acha a interface de desenvolvimento num motor de release.
+`fetch-deps.ps1` tries the repository's `deps-1` mirror release first and then the original download sites, and always checks each zip against the SHA-256 pinned in the script. `-noMirror` skips the mirror.
 
-O `dotnet build` comum gera uma build de desenvolvimento (`LanceDevPaths=true`): inclui arquivos de teste da interface e grava no executável caminhos da sua cópia do repositório, para achar o motor e o FFmpeg. Para uma build limpa da interface, use:
+A release engine looks for voice only next to its executable. To test voice without building the package, copy `third_party\vosk` to `target\release\vosk`, `third_party\vosk-model` to `target\release\models\vosk-pt` and `third_party\vosk-model-en` to `target\release\models\vosk-en` (or run `tools\package.ps1` and use the packaged `Lance.exe`). For the same reason, the tray's "Open Lance" item does not find the development interface from a release engine.
 
-```powershell
-dotnet publish ui\Lance\Lance.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:LanceDevPaths=false -p:DebugType=none -p:GenerateDocumentationFile=false -o <pasta>
-```
-
-### Pacote portátil
+A plain `dotnet build` makes a development build (`LanceDevPaths=true`): it includes the interface's test files and stores paths to your clone in the executable, to find the engine and FFmpeg. For a clean interface build, use:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File tools\package.ps1
+dotnet publish ui\Lance\Lance.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:LanceDevPaths=false -p:DebugType=none -p:GenerateDocumentationFile=false -o <folder>
 ```
 
-O script compila o motor (CRT estático, caminhos locais removidos com `--remap-path-prefix`) e a interface, e monta `dist\Lance` com `lance-core.exe`, `Lance.exe`, FFmpeg, Vosk, o modelo de voz, as licenças e os arquivos de `docs\dist\`. Ele falha se algum executável contiver o caminho do repositório ou do seu perfil, e se o FFmpeg em `third_party\ffmpeg` não for exatamente a build descrita em `third_party\licenses\ffmpeg\build.json`. Parâmetros opcionais: `-output <pasta chamada Lance>`, `-targetDir <pasta de build do cargo>` (padrão: `CARGO_TARGET_DIR` ou `%TEMP%\lance-target`) e `-skipBuild`.
+Debug builds and copies without an uninstaller or `Uninstall.cmd` next to `lance-core.exe` are treated as development builds: they check for updates but never install them.
 
-Se o clone estiver numa pasta muito longa, defina `CARGO_TARGET_DIR` com um caminho curto (por exemplo `C:\lt`) para não passar do limite de caminho do Windows.
+### Package and installer
 
-### Testes
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\package.ps1 -installer
+```
+
+The script builds the engine (static CRT, local paths removed with `--remap-path-prefix`) and the interface, and assembles `dist\Lance` with `lance-core.exe`, `Lance.exe`, FFmpeg, Vosk, both voice models, the licenses, `CHANGELOG.md` and the files in `docs\dist\`. With `-installer` it also builds `dist\Lance-Setup.exe` next to the folder (`tools\build-installer.ps1` does only that step). It fails if any executable contains the path of the repository or of your user profile, and if the FFmpeg in `third_party\ffmpeg` is not exactly the build described in `third_party\licenses\ffmpeg\build.json`.
+
+Other parameters: `-output <folder named Lance>`, `-targetDir <cargo build folder>` (default: `CARGO_TARGET_DIR` or `%TEMP%\lance-target`), `-skipBuild` and `-force`. Without `-force`, `package.ps1` and `build-installer.ps1` refuse to write into `dist\` while a Lance is running from there.
+
+If your clone is in a very long folder, set `CARGO_TARGET_DIR` to a short path (for example `C:\lt`) to stay under the Windows path limit.
+
+### Tests
 
 ```powershell
 cargo test --workspace --release
 ```
 
-Muitos testes precisam de uma placa NVIDIA, de um monitor e de um dispositivo de áudio, e os de validação do `lance-mkv` precisam do `ffmpeg`/`ffprobe`. Os testes de encoder (`lance-nvenc`) podem falhar em paralelo por causa do limite de sessões NVENC; rode-os com `-- --test-threads=1`. Alguns testes de captura assumem uma configuração com vários monitores, e `lance-core/tests/running.rs` não deve rodar com um Lance real aberto.
+Many tests need an NVIDIA card, a monitor and an audio device, and the `lance-mkv` validation tests need `ffmpeg`/`ffprobe`. The encoder tests (`lance-nvenc`) can fail in parallel because of the NVENC session limit; run them with `-- --test-threads=1`. Some capture tests assume a multi-monitor setup, and `lance-core/tests/running.rs` must not run while a real Lance is open.
 
-## Estrutura do repositório
+`tools\test-update.ps1` runs the update flow end to end against a fake release server on `127.0.0.1`, with a test data folder, a test pipe and test registry names (see [`docs/UPDATES.md`](docs/UPDATES.md#testing-updates)).
+
+## Releasing
+
+Releases are built and published by the `release` GitHub Actions workflow when a `v<x.y.z>` tag is pushed:
+
+1. Describe the changes under `## [Unreleased]` in [`CHANGELOG.md`](CHANGELOG.md).
+2. Run `tools\set-version.ps1 <x.y.z>`, review, commit and push.
+3. Push the tag `v<x.y.z>`. The workflow checks the versions, runs the tests, builds the package and publishes `Lance-Setup.exe`, `Lance-<x.y.z>-portable.zip` and `SHA256SUMS.txt`. Installed copies pick the release up at their next update check.
+
+The full procedure, the `deps-1` dependency mirror and how to pull a bad release are in [`docs/UPDATES.md`](docs/UPDATES.md).
+
+## Repository layout
 
 ```
-Cargo.toml, Cargo.lock    workspace Rust
-crates/                   lance-ipc, lance-mkv, lance-nvenc, lance-capture, lance-audio, lance-voice, lance-core
-ui/Lance/                 interface WPF (.NET 10)
-installer/LanceSetup/     instalador (Lance-Setup.exe)
-tools/fetch-deps.ps1      baixa FFmpeg, Vosk e o modelo de voz
-tools/package.ps1         monta o pacote portátil em dist\Lance
-tools/lance-bench/        benchmark de impacto no FPS
-docs/                     arquitetura, protocolo IPC, módulos, guia do usuário (GUIA.md)
-docs/dist/                LEIA-ME e desinstalador que vão no pacote
-third_party/licenses/     textos de licença de FFmpeg, Vosk e runtimes
-third_party/nvenc/        cabeçalho nvEncodeAPI.h da NVIDIA (licença MIT)
+Cargo.toml, Cargo.lock       Rust workspace (the version in [workspace.package] is the version of Lance)
+CHANGELOG.md                 changes per version; shown in What's new and used for the release notes
+crates/                      lance-ipc, lance-mkv, lance-nvenc, lance-capture, lance-audio, lance-voice, lance-core
+ui/Lance/                    WPF interface (.NET 10)
+installer/LanceSetup/        installer, updater target and uninstaller (Lance-Setup.exe)
+.github/workflows/           release.yml: builds and publishes a release when a v<x.y.z> tag is pushed
+tools/fetch-deps.ps1         downloads FFmpeg, Vosk and the voice models (mirror first, SHA-256 checked)
+tools/package.ps1            assembles the portable package (and the installer with -installer)
+tools/build-installer.ps1    builds Lance-Setup.exe from a package folder
+tools/set-version.ps1        sets the version and dates the CHANGELOG section
+tools/release-notes.ps1      checks versions and writes the release notes from CHANGELOG.md
+tools/release-assets.ps1     creates the setup, the portable zip and SHA256SUMS.txt for upload
+tools/test-update.ps1        end-to-end update test against a local fake release
+tools/lance-bench/           FPS impact benchmark
+docs/                        architecture, IPC protocol, modules, updates, user guide (GUIDE.md, GUIA.md)
+docs/dist/                   README.txt, LEIA-ME.txt and the portable uninstaller shipped in the package
+third_party/licenses/        license texts of FFmpeg, Vosk, the voice models and runtimes
+third_party/nvenc/           NVIDIA nvEncodeAPI.h header (MIT license)
 ```
 
-`third_party/ffmpeg`, `third_party/vosk`, `third_party/vosk-model` e `dist/` não ficam no repositório: são baixados ou gerados pelos scripts.
+`third_party/ffmpeg`, `third_party/vosk`, `third_party/vosk-model`, `third_party/vosk-model-en` and `dist/` are not in the repository: the scripts download or generate them.
 
-## Limitações conhecidas
+## Known limitations
 
-- **Só Windows e só NVIDIA.** Sem NVENC não há gravação; atualize o driver.
-- **Interface e comandos de voz só em português.**
-- Grava **um monitor por vez**. Se o monitor escolhido for desconectado, o Lance avisa ("Monitor X desconectado") e não troca sozinho.
-- O **cursor** fica fora do vídeo por padrão. Na Desktop Duplication ele não é desenhado mesmo se você ligar a opção.
-- As faixas de **aplicativo** e **outros apps** (process loopback) têm uma diferença de tempo de 12 a 22 ms que varia a cada abertura da captura.
-- A **sensibilidade da voz** não tem controle na interface: com o Lance fechado, edite `voice.sensitivity` em `%APPDATA%\Lance\config.json` (padrão 0.6; mais alto dá menos disparos falsos).
-- Ao escolher na caixa de atalhos uma combinação que o próprio Lance já usa, a ação existente pode disparar em vez de ser registrada. Use outra combinação ou desligue o atalho antigo antes.
-- O FFmpeg incluído é grande; uma build LGPL menor, só com o necessário, ainda não foi feita.
-- `tools/fetch-deps.ps1` baixa versões fixas de FFmpeg, Vosk e do modelo de voz e confere o SHA-256 de cada zip. Ao atualizar uma dependência, atualize a URL e o hash no script (e `third_party/licenses/ffmpeg/build.json` para o FFmpeg).
+- **Windows and NVIDIA only.** Without NVENC there is no recording; update the driver.
+- Records **one monitor at a time**. If the chosen monitor is disconnected, Lance warns you ("Monitor X disconnected") and does not switch by itself.
+- The **cursor** is left out of the video by default. With Desktop Duplication it is not drawn even if you turn the option on.
+- **App** and **Other apps** tracks (process loopback) have a timing offset of 12 to 22 ms that changes each time the capture opens.
+- When choosing a new hotkey that Lance itself already uses, the existing action may fire instead of being recorded. Use another combination or turn the old hotkey off first.
+- **Unsigned binaries.** Windows SmartScreen may warn before the first run.
+- **No automatic rollback** if a new version installs but then fails to start. Install the previous `Lance-Setup.exe` from the Releases page by hand. A failed installation itself is rolled back by the installer.
+- Updates need GitHub to be reachable. Lance 0.1.x needs one manual install of 1.0.0.
+- The bundled FFmpeg is large; a smaller LGPL build with only what Lance needs has not been made yet.
+- `tools/fetch-deps.ps1` downloads fixed versions of FFmpeg, Vosk and the voice models and checks the SHA-256 of each zip. When updating a dependency, update its URL and hash in the script (and `third_party/licenses/ffmpeg/build.json` for FFmpeg), then let the release workflow add the new file to the `deps-1` mirror.
 
-## Contribuindo
+## Contributing
 
-Issues e pull requests são bem-vindos. Antes de mandar código:
+Issues and pull requests are welcome. Before sending code:
 
-- Leia [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). O estilo do projeto vale para Rust e C#: nomes em camelCase (tipos em PascalCase), chamadas curtas numa linha só e sem comentários no código.
-- Não rode `rustfmt`, `cargo fmt` nem `dotnet format`: eles desfazem esse estilo.
-- Mudanças no protocolo entre motor e interface passam por `crates/lance-ipc` e [`docs/IPC.md`](docs/IPC.md).
-- Diga em que placa e versão do Windows você testou.
+- Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The project style applies to Rust and C#: camelCase names (PascalCase for types), short calls on one line and no comments in the code.
+- Do not run `rustfmt`, `cargo fmt` or `dotnet format`: they undo this style.
+- Changes to the protocol between engine and interface go through `crates/lance-ipc`, `ui/Lance/Models/Contract.cs` and [`docs/IPC.md`](docs/IPC.md).
+- User-facing text goes in both languages: `ui/Lance/Strings/en.xaml` and `pt-BR.xaml` for the interface, the catalog in `crates/lance-core/src/i18n.rs` for engine messages, and both strings files of the installer.
+- Add your change under `## [Unreleased]` in `CHANGELOG.md`.
+- Say which graphics card and Windows version you tested on.
 
-## Licença
+## License
 
-O código do Lance é distribuído sob a [Licença MIT](LICENSE).
+Lance's code is released under the [MIT License](LICENSE).
 
-Os componentes de terceiros têm licenças próprias, listadas em [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). O FFmpeg distribuído junto com o Lance é uma build **LGPL-3.0**, executada como processo separado; o código-fonte correspondente está descrito em [`third_party/licenses/README.md`](third_party/licenses/README.md). O Vosk e o modelo de voz são Apache-2.0, e o cabeçalho NVENC da NVIDIA é MIT.
+Third-party components have their own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The FFmpeg shipped with Lance is an **LGPL-3.0** build that runs as a separate process; the corresponding source code is described in [`third_party/licenses/README.md`](third_party/licenses/README.md). Vosk and the voice models are Apache-2.0, and NVIDIA's NVENC header is MIT.

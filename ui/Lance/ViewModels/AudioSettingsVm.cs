@@ -105,22 +105,22 @@ public sealed class SourceVm : Observable
 
     public string title => source switch
     {
-        SystemOutputSource => "Sistema todo",
-        MicrophoneSource => "Microfone",
+        SystemOutputSource => Loc.t("audio.source.system"),
+        MicrophoneSource => Loc.t("audio.source.mic"),
         AppSource a => a.displayName.Length > 0 ? a.displayName : a.exeName,
-        _ => "Outros apps"
+        _ => Loc.t("audio.source.others")
     };
 
     public string subtitle => source switch
     {
-        SystemOutputSource => "Tudo o que sai no alto-falante ou fone",
-        MicrophoneSource => "Sua voz",
+        SystemOutputSource => Loc.t("audio.source.system.desc"),
+        MicrophoneSource => Loc.t("audio.source.mic.desc"),
         AppSource a => a.exeName,
-        _ => "Qualquer app que não tenha faixa própria"
+        _ => Loc.t("audio.source.others.desc")
     };
 
     public bool hasDevice => source is SystemOutputSource or MicrophoneSource;
-    public List<DeviceOption> deviceOptions { get; private set => set(ref field, value); } = [new DeviceOption { id = null, name = "Padrão do Windows" }];
+    public List<DeviceOption> deviceOptions { get; private set => set(ref field, value); } = [new DeviceOption { id = null, name = Loc.t("common.windowsDefault") }];
 
     public DeviceOption? selectedDevice
     {
@@ -139,7 +139,7 @@ public sealed class SourceVm : Observable
         if (!hasDevice) return;
         syncing = true;
         var flow = source is MicrophoneSource ? DeviceFlow.Capture : DeviceFlow.Render;
-        var options = new List<DeviceOption> { new() { id = null, name = "Padrão do Windows" } };
+        var options = new List<DeviceOption> { new() { id = null, name = Loc.t("common.windowsDefault") } };
         options.AddRange(devices.Where(d => d.flow == flow).Select(d => new DeviceOption { id = d.id, name = d.name }));
         deviceOptions = options;
         var current = source is SystemOutputSource s ? s.deviceId : (source as MicrophoneSource)?.deviceId;
@@ -191,7 +191,7 @@ public sealed class TrackSettingsVm : Observable
     public ICommand addMicCommand { get; }
     public ICommand addOthersCommand { get; }
     public ICommand addAppCommand { get; }
-    public string number => $"Faixa {owner.tracks.IndexOf(this) + 1}";
+    public string number => Loc.f("tracks.numbered", owner.tracks.IndexOf(this) + 1);
     public bool isEmpty => sources.Count == 0;
     public double level { get; set => set(ref field, value); } = -100;
     public double peak { get; set => set(ref field, value); } = -100;
@@ -262,7 +262,7 @@ public sealed class AudioSettingsVm : Observable
     public ObservableCollection<TrackSettingsVm> tracks { get; } = new();
     public ICommand addTrackCommand { get; }
     public List<AudioDeviceInfo> devices { get; private set; } = new();
-    public string countText => $"{tracks.Count} de {maxTracks} faixas";
+    public string countText => Loc.f("audio.count", tracks.Count, maxTracks);
 
     public void changed()
     {
@@ -317,8 +317,8 @@ public sealed class AudioSettingsVm : Observable
     void addTrack()
     {
         if (tracks.Count >= maxTracks) return;
-        var id = "faixa" + Guid.NewGuid().ToString("N")[..6];
-        var config = new TrackConfig { id = id, name = $"Faixa {tracks.Count + 1}", sources = [] };
+        var id = "track" + Guid.NewGuid().ToString("N")[..6];
+        var config = new TrackConfig { id = id, name = Loc.f("tracks.numbered", tracks.Count + 1), sources = [] };
         c.audio.tracks.Add(config);
         tracks.Add(new TrackSettingsVm(this, config));
         renumber();
@@ -360,7 +360,7 @@ public sealed class AppOptionVm(AudioAppInfo info) : Observable
     public bool active => info.active;
     public ImageSource? icon => AppIcons.get(info.exePath);
     public bool hasIcon => icon is not null;
-    public string stateText => info.active ? "Tocando agora" : "Aberto";
+    public string stateText => Loc.t(info.active ? "appPicker.playing" : "appPicker.running");
 }
 
 public sealed class AppPickerVm : DialogVm

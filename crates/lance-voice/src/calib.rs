@@ -1,5 +1,5 @@
 use crate::detect::{Word, commandGrammar, phraseParts, resultWords, vocabPhrase};
-use crate::parse::normalizeWord;
+use crate::parse::{VoiceLang, normalizeWord};
 use crate::vosk::{Model, Recognizer};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -229,10 +229,10 @@ fn decode(rec: &mut Recognizer, audio: &[i16]) -> Vec<Word> {
     words
 }
 
-pub(crate) fn scoreCandidates(model: &Arc<Model>, candidates: &[String], derived: usize, samples: &[SampleHeard], minConf: f32) -> Vec<CandidateScore> {
+pub(crate) fn scoreCandidates(model: &Arc<Model>, candidates: &[String], derived: usize, samples: &[SampleHeard], minConf: f32, lang: VoiceLang) -> Vec<CandidateScore> {
     let mut scores: Vec<CandidateScore> = candidates.iter().enumerate().map(|(i, w)| CandidateScore { word: w.clone(), derived: i < derived, wins: 0, hits: 0, meanConf: 0.0 }).collect();
     let targets: Vec<Vec<String>> = candidates.iter().map(|c| phraseTokens(c)).collect();
-    if let Ok(mut rec) = Recognizer::newGrammar(model, 16000.0, &commandGrammar(model, candidates)) {
+    if let Ok(mut rec) = Recognizer::newGrammar(model, 16000.0, &commandGrammar(model, candidates, lang)) {
         for s in samples {
             let words = decode(&mut rec, &s.audio);
             let best = targets.iter().enumerate().filter_map(|(i, t)| phraseConf(&words, t).map(|c| (i, c))).max_by(|a, b| a.1.total_cmp(&b.1).then(targets[a.0].len().cmp(&targets[b.0].len())));
@@ -242,7 +242,7 @@ pub(crate) fn scoreCandidates(model: &Arc<Model>, candidates: &[String], derived
         }
     }
     for sc in scores.iter_mut().filter(|s| s.wins > 0) {
-        let Ok(mut rec) = Recognizer::newGrammar(model, 16000.0, &commandGrammar(model, std::slice::from_ref(&sc.word))) else { continue };
+        let Ok(mut rec) = Recognizer::newGrammar(model, 16000.0, &commandGrammar(model, std::slice::from_ref(&sc.word), lang)) else { continue };
         let target = phraseTokens(&sc.word);
         let mut sum = 0.0f32;
         for s in samples {
@@ -308,7 +308,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod timingTests {
+pub(crate) mod timingTests {
     use super::*;
 
     #[test]
@@ -324,9 +324,17 @@ mod timingTests {
         }
     }
 
+    pub(crate) fn aliasesIn(model: &Model, word: &str, lang: VoiceLang) -> Vec<String> {
+        let mut config = lance_ipc::VoiceConfig::default();
+        config.wakeWords.truncate(1);
+        config.wakeWords[0].word = word.into();
+        config.wakeWords[0].aliases.clear();
+        config.wakeWords[0].aliasesEn.clear();
+        crate::detect::resolveAliases(model, &config, lang)
+    }
+
     fn aliasesFor(model: &Model, word: &str) -> Vec<String> {
-        let config = lance_ipc::VoiceConfig { wakeWords: vec![lance_ipc::WakeWord { word: word.into(), aliases: Vec::new() }], ..Default::default() };
-        crate::detect::resolveAliases(model, &config)
+        aliasesIn(model, word, VoiceLang::PtBr)
     }
 
     #[test]

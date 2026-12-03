@@ -58,9 +58,17 @@ public sealed class WaveformTimeline : FrameworkElement
     public WaveformTimeline()
     {
         children = new VisualCollection(this) { content, playhead };
+        Loaded += (_, _) => { Loc.changed -= relocalize; Loc.changed += relocalize; };
+        Unloaded += (_, _) => Loc.changed -= relocalize;
         playhead.Transform = playheadShift;
         Focusable = true;
         ClipToBounds = true;
+    }
+
+    void relocalize()
+    {
+        dirty = true;
+        InvalidateVisual();
     }
 
     static DependencyProperty reg<T>(string name, T value) => DependencyProperty.Register(name, typeof(T), typeof(WaveformTimeline), new FrameworkPropertyMetadata(value, changed));
@@ -142,7 +150,7 @@ public sealed class WaveformTimeline : FrameworkElement
                 var lane = new Rect(pad, top, plotWidth, laneHeight);
                 dc.DrawRoundedRectangle(laneBrush, null, lane, 4, 4);
                 drawWave(dc, track, lane, xIn, xOut);
-                var text = new FormattedText(track.name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, faceStrong, 11, laneLabel, dpi);
+                var text = new FormattedText(track.name, Loc.culture, FlowDirection.LeftToRight, faceStrong, 11, laneLabel, dpi);
                 text.MaxTextWidth = Math.Max(10, plotWidth - 16);
                 text.MaxLineCount = 1;
                 text.Trimming = TextTrimming.CharacterEllipsis;
@@ -176,7 +184,7 @@ public sealed class WaveformTimeline : FrameworkElement
             var major = Math.Abs(t / step - Math.Round(t / step)) < 0.001;
             dc.DrawRectangle(tick, null, new Rect(x - 0.5, major ? rulerHeight - 10 : rulerHeight - 5, 1, major ? 10 : 5));
             if (!major) continue;
-            var text = new FormattedText(step < 1 ? Format.precise(t)[..^1] : Format.clock(t), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, 11, label, dpi);
+            var text = new FormattedText(step < 1 ? Format.precise(t)[..^1] : Format.clock(t), Loc.culture, FlowDirection.LeftToRight, face, 11, label, dpi);
             var tx = Math.Clamp(x + 4, 0, w - text.Width);
             dc.DrawText(text, new Point(tx, 4));
         }

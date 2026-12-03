@@ -4,25 +4,25 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:lc="clr-namespace:Lance.Controls">
     <StackPanel>
-        <TextBlock Text="Buffer de replay" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Manter o buffer ligado" description="O Lance guarda continuamente os últimos minutos para você clipar depois que algo acontece." icon="History24">
+        <TextBlock Text="{DynamicResource buffer.section}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource buffer.keepOn}" description="{DynamicResource buffer.keepOn.desc}" icon="History24">
             <ui:ToggleSwitch IsChecked="{Binding enabled}" />
         </lc:SettingCard>
-        <lc:SettingCard header="Quanto tempo guardar" description="O maior clipe que você consegue salvar de uma vez." icon="Timer24">
+        <lc:SettingCard header="{DynamicResource buffer.length}" description="{DynamicResource buffer.length.desc}" icon="Timer24">
             <StackPanel Orientation="Horizontal">
-                <ui:NumberBox Value="{Binding customMinutes}" Minimum="1" Maximum="120" SmallChange="1" LargeChange="5" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="Minutos" />
+                <ui:NumberBox Value="{Binding customMinutes}" Minimum="1" Maximum="120" SmallChange="1" LargeChange="5" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="{DynamicResource buffer.minutes}" />
                 <ContentControl Content="{Binding duration}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
             </StackPanel>
         </lc:SettingCard>
-        <lc:SettingCard header="Onde guardar" icon="Storage24">
+        <lc:SettingCard header="{DynamicResource buffer.where}" icon="Storage24">
             <lc:SettingCard.footer>
                 <ContentControl Content="{Binding storage}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
             </lc:SettingCard.footer>
         </lc:SettingCard>
-        <lc:SettingCard header="Pasta do buffer" description="{Binding directoryText}" icon="Folder24" Visibility="{Binding isDisk, Converter={StaticResource boolToVisibility}}">
+        <lc:SettingCard header="{DynamicResource buffer.folder}" description="{Binding directoryText}" icon="Folder24" Visibility="{Binding isDisk, Converter={StaticResource boolToVisibility}}">
             <StackPanel Orientation="Horizontal">
-                <Button Content="Padrão" Command="{Binding resetCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" Visibility="{Binding isDefaultDirectory, Converter={StaticResource inverseBoolToVisibility}}" />
-                <Button Content="Alterar" Command="{Binding chooseCommand}" Style="{StaticResource plainButton}" />
+                <Button Content="{DynamicResource common.default}" Command="{Binding resetCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" Visibility="{Binding isDefaultDirectory, Converter={StaticResource inverseBoolToVisibility}}" />
+                <Button Content="{DynamicResource common.change}" Command="{Binding chooseCommand}" Style="{StaticResource plainButton}" />
             </StackPanel>
         </lc:SettingCard>
 

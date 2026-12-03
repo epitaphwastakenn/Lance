@@ -10,6 +10,7 @@
     <lc:AllTrueToVisibility x:Key="allTrueToVisibility" />
     <lc:ZeroToVisibility x:Key="zeroToVisibility" />
     <lc:NotNull x:Key="notNull" />
+    <lc:TextOnly x:Key="textOnly" />
 
     <Style x:Key="textHero" TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource displayFont}" />
@@ -140,6 +141,33 @@
         </Setter>
     </Style>
 
+    <Style x:Key="sidebarButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="chrome" Background="Transparent" BorderBrush="Transparent" BorderThickness="1" CornerRadius="4" MinHeight="40" Padding="11,5" SnapsToDevicePixels="True">
+                        <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="chrome" Property="Background" Value="{StaticResource subtleBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="chrome" Property="Background" Value="#0AFFFFFF" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="chrome" Property="BorderBrush" Value="{StaticResource text1Brush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="pickItem" TargetType="ListBoxItem">
         <Setter Property="Foreground" Value="{StaticResource text1Brush}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -189,7 +217,10 @@
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
                     <Border x:Name="chrome" Background="Transparent" CornerRadius="4" Padding="{TemplateBinding Padding}" BorderThickness="1" BorderBrush="Transparent">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        <Grid>
+                            <TextBlock Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource textOnly}}" FontWeight="SemiBold" FontSize="{TemplateBinding FontSize}" FontFamily="{TemplateBinding FontFamily}" Visibility="Hidden" HorizontalAlignment="Center" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">

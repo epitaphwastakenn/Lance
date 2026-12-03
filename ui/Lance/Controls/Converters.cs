@@ -48,6 +48,13 @@ public sealed class ZeroToVisibility : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }
 
+public sealed class TextOnly : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value as string ?? "";
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+}
+
 public sealed class NotNull : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not null && value is not "";

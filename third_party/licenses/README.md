@@ -10,8 +10,18 @@
 | `ffmpeg/build.json` | Exact FFmpeg build: version, configure line, FFmpeg-Builds commit, release, zip SHA-256, and the list of statically linked libraries with repo + pinned revision + license files | see below |
 | `ffmpeg/<library>/*` | License, copying, notice and patent files of each library, fetched at the exact revision pinned by the build recipe | raw files from each upstream repo (`source` in build.json) |
 | `vosk/components.json`, `vosk/*` | Components inside `libvosk.dll` (Kaldi, OpenFst, OpenBLAS, CLAPACK/libf2c) and the MinGW runtime DLLs shipped with Vosk 0.3.45 | vosk-api v0.3.45 `travis/Dockerfile.win` and `travis/build-wheels-win.sh`; license files from the repos/tags named there |
+| (generated) `Voice-models.txt` | Notice for the two Vosk models shipped in `models\vosk-pt` and `models\vosk-en` (Apache License 2.0, text in `Apache-2.0.txt`) | written by `package.ps1`; models listed below |
 
 The Rust crate notices are not stored here: `package.ps1` generates `Rust-crates.txt` from `cargo metadata` (normal dependencies of `lance-core`, Windows target) and the license files in the local cargo registry.
+
+## Voice models
+
+Both models come from https://alphacephei.com/vosk/models (Alpha Cephei, Apache License 2.0) and ship unmodified. The models page publishes no checksums, so `tools/fetch-deps.ps1` pins the SHA-256 of the zips as downloaded on the dates below.
+
+| Folder in the package | Model | Zip SHA-256 | Pinned |
+|---|---|---|---|
+| `models\vosk-pt` | `vosk-model-small-pt-0.3` | `6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7` | 2026-12-02 |
+| `models\vosk-en` | `vosk-model-small-en-us-0.15` | `30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498` | 2026-12-03 |
 
 ## The FFmpeg build
 

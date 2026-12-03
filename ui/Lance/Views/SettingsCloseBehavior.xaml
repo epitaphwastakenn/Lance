@@ -1,0 +1,11 @@
+<UserControl x:Class="Lance.Views.SettingsCloseBehavior"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:lc="clr-namespace:Lance.Controls">
+    <StackPanel>
+        <TextBlock Text="{DynamicResource general.window}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource general.closeButton}" description="{DynamicResource general.closeButtonDesc}" icon="ArrowMinimize24">
+            <ContentControl Content="{Binding closeAction}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
+        </lc:SettingCard>
+    </StackPanel>
+</UserControl>

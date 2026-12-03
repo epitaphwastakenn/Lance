@@ -93,21 +93,17 @@ public static class Exporter
         _ => "_original"
     };
 
-    public static string title(ExportPreset p) => p switch
+    public static string presetKey(ExportPreset p) => p switch
     {
-        ExportPreset.Share => "Compartilhar",
-        ExportPreset.HighQuality => "Alta qualidade",
-        ExportPreset.Discord => "Discord 10 MB",
-        _ => "Original"
+        ExportPreset.Share => "export.preset.share",
+        ExportPreset.HighQuality => "export.preset.hq",
+        ExportPreset.Discord => "export.preset.discord",
+        _ => "export.preset.original"
     };
 
-    public static string description(ExportPreset p) => p switch
-    {
-        ExportPreset.Share => "MP4 em H.264 com o mix em uma faixa estéreo. Abre em qualquer lugar.",
-        ExportPreset.HighQuality => "MP4 em HEVC. Mais nitidez no mesmo tamanho; alguns celulares antigos não abrem.",
-        ExportPreset.Discord => "Ajusta a taxa de bits para caber no limite de 10 MB do Discord.",
-        _ => "Cópia direta do trecho em MKV com todas as faixas separadas. Sem perda."
-    };
+    public static string title(ExportPreset p) => Loc.t(presetKey(p) + ".title");
+
+    public static string description(ExportPreset p) => Loc.t(presetKey(p) + ".description");
 
     public static ExportPreset? parse(string s) => s.Trim().ToLowerInvariant() switch
     {
@@ -233,8 +229,8 @@ public static class Exporter
     public static async Task<ExportResult> run(ExportRequest r, IProgress<double>? progress, CancellationToken ct)
     {
         var started = DateTime.UtcNow;
-        if (string.IsNullOrWhiteSpace(r.output)) return failure(r, "Escolha onde salvar o arquivo.");
-        if (samePath(r.input, r.output)) return failure(r, "A saída não pode ser o próprio clipe. Escolha outro nome.");
+        if (string.IsNullOrWhiteSpace(r.output)) return failure(r, Loc.t("export.error.chooseOutput"));
+        if (samePath(r.input, r.output)) return failure(r, Loc.t("export.error.sameAsInput"));
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(r.output))!);
@@ -242,7 +238,7 @@ public static class Exporter
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             Log.write("exportar: pasta de destino: " + ex.Message);
-            return failure(r, "Não foi possível criar a pasta de destino: " + ex.Message);
+            return failure(r, Loc.f("export.error.createFolder", ex.Message));
         }
         var part = partFor(r.output);
         activeParts[part] = 0;
@@ -275,7 +271,7 @@ public static class Exporter
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
                 Log.write("exportar: ffmpeg não abriu: " + ex.Message);
-                return failure(r, "Não foi possível iniciar o ffmpeg: " + ex.Message, cmd);
+                return failure(r, Loc.f("export.error.startFfmpeg", ex.Message), cmd);
             }
             catch (Exception)
             {
@@ -284,7 +280,7 @@ public static class Exporter
             }
             if (ct.IsCancellationRequested)
             {
-                return new ExportResult { cancelled = true, output = r.output, error = "Exportação cancelada.", commandLine = cmd };
+                return new ExportResult { cancelled = true, output = r.output, error = Loc.t("export.cancelled"), commandLine = cmd };
             }
             if (code != 0)
             {
@@ -295,9 +291,9 @@ public static class Exporter
                     gpu = false;
                     continue;
                 }
-                return failure(r, "O ffmpeg não conseguiu exportar. " + MediaProbe.firstLine(err), cmd);
+                return failure(r, Loc.f("export.error.ffmpeg", MediaProbe.firstLine(err)), cmd);
             }
-            if (!File.Exists(part)) return failure(r, "O ffmpeg terminou sem gerar o arquivo.", cmd);
+            if (!File.Exists(part)) return failure(r, Loc.t("export.error.noFile"), cmd);
             var size = new FileInfo(part).Length;
             if (r.preset == ExportPreset.Discord && size > discordLimitBytes && attempt < 3)
             {
@@ -312,12 +308,12 @@ public static class Exporter
             catch (Exception ex)
             {
                 Log.write("exportar: mover " + part + ": " + ex.Message);
-                return failure(r, "Não foi possível gravar o arquivo final: " + ex.Message, cmd);
+                return failure(r, Loc.f("export.error.finalWrite", ex.Message), cmd);
             }
             progress?.Report(1);
             return new ExportResult { ok = true, output = r.output, size = size, commandLine = cmd, usedGpuDecode = gpu, seconds = (DateTime.UtcNow - started).TotalSeconds };
         }
-        return failure(r, "Não foi possível exportar o clipe.");
+        return failure(r, Loc.t("export.error.generic"));
     }
 
     static async Task<(int code, string stderr)> runOnce(List<string> args, double duration, IProgress<double>? progress, CancellationToken ct)

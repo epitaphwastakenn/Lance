@@ -12,7 +12,7 @@ public static partial class Friendly
         if (raw.Contains("Graphics Capture", StringComparison.OrdinalIgnoreCase)) name = "Windows Graphics Capture";
         else if (raw.Contains("Duplication", StringComparison.OrdinalIgnoreCase)) name = "Desktop Duplication";
         else return raw;
-        return raw.Contains("HDR", StringComparison.OrdinalIgnoreCase) ? name + ", tela HDR" : name;
+        return raw.Contains("HDR", StringComparison.OrdinalIgnoreCase) ? Loc.f("friendly.hdr", name) : name;
     }
 
     public static string codec(string raw)
@@ -28,7 +28,7 @@ public static partial class Friendly
     {
         var vbr = vbrPattern().Match(raw);
         if (vbr.Success && int.TryParse(vbr.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var kbps)) return Format.number(kbps / 1000.0, kbps % 1000 == 0 ? "0" : "0.#") + " Mbps";
-        if (raw.Contains("CQP", StringComparison.Ordinal) || cqPattern().IsMatch(raw)) return "qualidade constante";
+        if (raw.Contains("CQP", StringComparison.Ordinal) || cqPattern().IsMatch(raw)) return Loc.t("friendly.constantQuality");
         return "";
     }
 
@@ -48,20 +48,20 @@ public static partial class Friendly
     public static string details(string encoder, string captureMethod)
     {
         var lines = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(encoder)) lines.Add("Codificador: " + encoder);
-        if (!string.IsNullOrWhiteSpace(captureMethod)) lines.Add("Captura: " + captureMethod);
+        if (!string.IsNullOrWhiteSpace(encoder)) lines.Add(Loc.f("friendly.encoder", encoder));
+        if (!string.IsNullOrWhiteSpace(captureMethod)) lines.Add(Loc.f("friendly.capture", captureMethod));
         return string.Join(Environment.NewLine, lines);
     }
 
     public static string command(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw)) return "comando";
-        if (raw.StartsWith("clip:", StringComparison.Ordinal) && int.TryParse(raw.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) return "clipar os últimos " + Format.spanLong(s);
+        if (string.IsNullOrWhiteSpace(raw)) return Loc.t("voice.command.generic");
+        if (raw.StartsWith("clip:", StringComparison.Ordinal) && int.TryParse(raw.AsSpan(5), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s)) return Loc.f("voice.command.clipLast", Format.spanLong(s));
         return raw switch
         {
-            "clipDefault" => "clipar com a duração padrão",
-            "startRecording" => "começar a gravar",
-            "stopRecording" => "parar a gravação",
+            "clipDefault" => Loc.t("voice.command.clipDefault"),
+            "startRecording" => Loc.t("voice.command.startRecording"),
+            "stopRecording" => Loc.t("voice.command.stopRecording"),
             _ => raw
         };
     }

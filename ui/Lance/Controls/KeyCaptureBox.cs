@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using Lance.Services;
 
 namespace Lance.Controls;
 
@@ -24,7 +25,9 @@ public sealed class KeyCaptureBox : Border
         CornerRadius = new CornerRadius(4);
         BorderThickness = new Thickness(1);
         Child = row;
-        ToolTip = "Clique e pressione a nova combinação. Esc cancela.";
+        SetResourceReference(ToolTipProperty, "keys.tooltip");
+        Loaded += (_, _) => { Loc.changed -= rebuild; Loc.changed += rebuild; };
+        Unloaded += (_, _) => Loc.changed -= rebuild;
         paint();
         rebuild();
     }
@@ -192,7 +195,7 @@ public sealed class KeyCaptureBox : Border
         "Down" => "↓",
         "Left" => "←",
         "Right" => "→",
-        "Space" => "Espaço",
+        "Space" => Loc.t("keys.space"),
         "Delete" => "Del",
         "Insert" => "Ins",
         "Minus" => "-",
@@ -203,7 +206,7 @@ public sealed class KeyCaptureBox : Border
         "NumpadAdd" or "NumAdd" => "Num +",
         "NumpadSubtract" or "NumSubtract" => "Num -",
         "NumpadDivide" or "NumDivide" => "Num /",
-        "NumpadDecimal" or "NumDecimal" => "Num ,",
+        "NumpadDecimal" or "NumDecimal" => "Num " + Loc.culture.NumberFormat.NumberDecimalSeparator,
         "Escape" => "Esc",
         "Backspace" => "⌫",
         _ when part.StartsWith("Numpad") && part.Length == 7 => "Num " + part[6],
@@ -217,12 +220,12 @@ public sealed class KeyCaptureBox : Border
         var text = capturing ? live : keys;
         if (capturing && text.Length == 0)
         {
-            row.Children.Add(new TextBlock { Text = "Pressione o atalho", Foreground = res("accentTextBrush", Brushes.Orange), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Loc.t("keys.press"), Foreground = res("accentTextBrush", Brushes.Orange), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
             return;
         }
         if (!capturing && string.IsNullOrWhiteSpace(text))
         {
-            row.Children.Add(new TextBlock { Text = "Definir atalho", Foreground = res("text3Brush", Brushes.Gray), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = Loc.t("keys.set"), Foreground = res("text3Brush", Brushes.Gray), FontSize = 13, VerticalAlignment = VerticalAlignment.Center });
             return;
         }
         var parts = text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -253,13 +256,17 @@ public sealed class KeyCaptureBox : Border
 
 public sealed class KeyChips : ContentControl
 {
-    public static readonly DependencyProperty keysProperty = DependencyProperty.Register(nameof(keys), typeof(string), typeof(KeyChips), new PropertyMetadata("", (d, e) => ((KeyChips)d).Content = KeyCaptureBox.chips(e.NewValue as string ?? "")));
+    public static readonly DependencyProperty keysProperty = DependencyProperty.Register(nameof(keys), typeof(string), typeof(KeyChips), new PropertyMetadata("", (d, _) => ((KeyChips)d).render()));
 
     public KeyChips()
     {
         Focusable = false;
         IsTabStop = false;
+        Loaded += (_, _) => { Loc.changed -= render; Loc.changed += render; };
+        Unloaded += (_, _) => Loc.changed -= render;
     }
+
+    void render() => Content = KeyCaptureBox.chips(keys ?? "");
 
     public string keys
     {

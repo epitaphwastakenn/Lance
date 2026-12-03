@@ -13,21 +13,21 @@ pub fn reserveName(dir: &Path, stamp: &str) -> Result<(PathBuf, File)> {
 }
 
 pub fn partStem(main: &Path, part: usize) -> String {
-    format!("{}_parte{part}", main.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
+    format!("{}_part{part}", main.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
 pub fn reserveStem(dir: &Path, stem: &str) -> Result<(PathBuf, File)> {
-    std::fs::create_dir_all(dir).with_context(|| format!("criando {}", dir.display()))?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     for n in 1..1000 {
         let name = if n == 1 { format!("{stem}.mkv") } else { format!("{stem}-{n}.mkv") };
         let path = dir.join(name);
         match OpenOptions::new().read(true).write(true).create_new(true).open(&path) {
             Ok(f) => return Ok((path, f)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e).with_context(|| format!("criando {}", path.display())),
+            Err(e) => return Err(e).with_context(|| format!("creating {}", path.display())),
         }
     }
-    bail!("nomes de arquivo esgotados em {}", dir.display())
+    bail!("ran out of file names in {}", dir.display())
 }
 
 pub fn sidecarPath(mkv: &Path) -> PathBuf {
@@ -77,11 +77,11 @@ pub fn writeSidecar(mkv: &Path, meta: &ClipMeta) -> Result<PathBuf> {
     let path = sidecarPath(mkv);
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     {
-        let mut f = File::create(&tmp).with_context(|| format!("criando {}", tmp.display()))?;
+        let mut f = File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
         f.write_all(serde_json::to_string_pretty(meta)?.as_bytes())?;
         f.write_all(b"\n")?;
     }
-    std::fs::rename(&tmp, &path).with_context(|| format!("renomeando {}", path.display()))?;
+    std::fs::rename(&tmp, &path).with_context(|| format!("renaming {}", path.display()))?;
     Ok(path)
 }
 

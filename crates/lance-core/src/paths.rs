@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::UI::Shell::{FOLDERID_LocalAppData, FOLDERID_RoamingAppData, FOLDERID_Videos, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 use windows::core::GUID;
@@ -42,6 +42,10 @@ pub fn logsDir() -> PathBuf {
     localDir().join("logs")
 }
 
+pub fn updatesDir() -> PathBuf {
+    localDir().join("updates")
+}
+
 pub fn defaultBufferDir() -> PathBuf {
     localDir().join("buffer")
 }
@@ -57,10 +61,32 @@ pub fn defaultClipsDir() -> PathBuf {
     videosDir().join("Lance")
 }
 
+pub fn legacy(base: &Path, old: &str, new: &str) -> PathBuf {
+    let o = base.join(old);
+    if o.is_dir() { o } else { base.join(new) }
+}
+
 pub fn defaultRecordingsDir() -> PathBuf {
-    defaultClipsDir().join("Gravacoes")
+    legacy(&defaultClipsDir(), "Gravacoes", "Recordings")
 }
 
 pub fn exeDir() -> PathBuf {
     std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.to_path_buf())).unwrap_or_else(|| PathBuf::from("."))
+}
+
+pub fn pipePath(value: Option<&str>) -> String {
+    let name = value.map(str::trim).filter(|p| !p.is_empty()).unwrap_or(lance_ipc::pipeName);
+    if name.to_ascii_lowercase().starts_with(r"\\.\pipe\") { name.to_string() } else { format!(r"\\.\pipe\{name}") }
+}
+
+pub fn activePipe() -> String {
+    pipePath(std::env::var("LANCE_PIPE").ok().as_deref())
+}
+
+pub fn pipeTag(pipe: &str) -> String {
+    pipe.rsplit('\\').next().unwrap_or(pipe).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect()
+}
+
+pub fn perPipe(base: &str, pipe: &str) -> String {
+    if pipe.eq_ignore_ascii_case(lance_ipc::pipeName) { base.to_string() } else { format!("{base}-{}", pipeTag(pipe)) }
 }

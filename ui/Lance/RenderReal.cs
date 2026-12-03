@@ -144,7 +144,7 @@ public static class RenderReal
         if (saved is null) return null;
         var listed = await until(() => shell.clips.items.Any(i => same(i.path, saved.path)) && shell.clips.recent.Any(i => same(i.path, saved.path)), 10);
         check("o clipe novo aparece em Clipes logo após o clipSaved", listed, null, savedAt.Elapsed.TotalMilliseconds);
-        var toast = shell.toasts.LastOrDefault(t => t.actionText == "Abrir");
+        var toast = shell.toasts.LastOrDefault(t => t.actionText == Loc.t("common.open"));
         check("toast de clipe salvo com o botão Abrir", toast is not null, toast?.message);
         await settle(300);
         await shot(window, dir, "02-inicio-clipe-salvo");
@@ -482,7 +482,7 @@ public static class RenderReal
 
         last.keys = "Ctrl+Shift+Alt+F24";
         await saved(shell);
-        var busy = await until(() => last.warning?.Contains("outro programa") == true, 10);
+        var busy = await until(() => last.coreWarning?.code == "hotkey.inUse", 10);
         await settle(300);
         await shot(window, dir, "20-atalhos-outro-programa");
         check("atalho em uso por outro programa aparece no atalho", busy && last.warningIsError, last.warning);

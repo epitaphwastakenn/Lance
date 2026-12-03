@@ -7,10 +7,10 @@
         <StackPanel>
             <Grid Margin="28,24,20,0">
                 <StackPanel>
-                    <TextBlock Text="Adicionar um aplicativo" Style="{StaticResource textSubtitle}" />
-                    <TextBlock Text="O som desse app vai para esta faixa, separado do resto. Apps que estão tocando som aparecem primeiro." Style="{StaticResource textCaption}" Margin="0,4,40,0" />
+                    <TextBlock Text="{DynamicResource appPicker.title}" Style="{StaticResource textSubtitle}" />
+                    <TextBlock Text="{DynamicResource appPicker.body}" Style="{StaticResource textCaption}" Margin="0,4,40,0" />
                 </StackPanel>
-                <Button Command="{Binding refreshCommand}" Style="{StaticResource iconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="Atualizar lista">
+                <Button Command="{Binding refreshCommand}" Style="{StaticResource iconButton}" HorizontalAlignment="Right" VerticalAlignment="Top" ToolTip="{DynamicResource appPicker.refresh}">
                     <ui:SymbolIcon Symbol="ArrowClockwise24" FontSize="16" />
                 </Button>
             </Grid>
@@ -44,18 +44,18 @@
                     </ListBox.ItemTemplate>
                 </ListBox>
                 <lc:Spinner Width="28" Height="28" Visibility="{Binding loading, Converter={StaticResource boolToVisibility}}" />
-                <TextBlock Text="Nenhum app com áudio aberto agora. Abra o jogo ou digite o nome do executável abaixo." Style="{StaticResource textCaption}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Visibility="{Binding isEmpty, Converter={StaticResource boolToVisibility}}" />
+                <TextBlock Text="{DynamicResource appPicker.empty}" Style="{StaticResource textCaption}" TextAlignment="Center" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320" Visibility="{Binding isEmpty, Converter={StaticResource boolToVisibility}}" />
             </Grid>
 
             <StackPanel Margin="28,16,28,24">
-                <TextBlock Text="Ou digite o executável" Style="{StaticResource textCaption}" Margin="0,0,0,6" />
-                <ui:TextBox Text="{Binding manualExe, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Por exemplo cs2.exe" />
+                <TextBlock Text="{DynamicResource appPicker.manual}" Style="{StaticResource textCaption}" Margin="0,0,0,6" />
+                <ui:TextBox Text="{Binding manualExe, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource appPicker.placeholder}" />
             </StackPanel>
 
             <Border Style="{StaticResource dialogFooter}">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Cancelar" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" IsCancel="True" />
-                    <Button Content="Adicionar" Command="{Binding confirmCommand}" Style="{StaticResource accentButton}" MinWidth="110" IsDefault="True" />
+                    <Button Content="{DynamicResource common.cancel}" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" IsCancel="True" />
+                    <Button Content="{DynamicResource common.add}" Command="{Binding confirmCommand}" Style="{StaticResource accentButton}" MinWidth="110" IsDefault="True" />
                 </StackPanel>
             </Border>
         </StackPanel>

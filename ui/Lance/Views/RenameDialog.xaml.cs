@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
 
 namespace Lance.Views;
 
@@ -13,8 +12,6 @@ public partial class RenameDialog : UserControl
 
     void onLoaded(object sender, RoutedEventArgs e)
     {
-        box.Focus();
-        Keyboard.Focus(box);
-        box.SelectAll();
+        DialogFocus.give(this, box, box.SelectAll);
     }
 }

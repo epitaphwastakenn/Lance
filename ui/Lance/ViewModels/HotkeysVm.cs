@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using Lance.Core;
 using Lance.Models;
 using Lance.Services;
 
@@ -22,7 +23,7 @@ public sealed class HotkeyVm : Observable
         this.owner = owner;
         this.binding = binding;
         removeCommand = new Command(() => owner.remove(this));
-        selectedAction = HotkeysVm.actions.First(a => a.kind == kindOf(binding.action));
+        selectedAction = owner.actions.First(a => a.kind == kindOf(binding.action));
         lengths = clipLengths.Select(s => new ActionOption { kind = s.ToString(), label = Format.spanLong(s) }).ToList();
         var secs = (binding.action as ClipAction)?.seconds ?? 120;
         if (!clipLengths.Contains(secs)) lengths.Add(new ActionOption { kind = secs.ToString(), label = Format.spanLong(secs) });
@@ -30,6 +31,7 @@ public sealed class HotkeyVm : Observable
     }
 
     public ICommand removeCommand { get; }
+    public List<ActionOption> actions => owner.actions;
     public List<ActionOption> lengths { get; }
 
     static string kindOf(HotkeyAction a) => a switch
@@ -90,7 +92,7 @@ public sealed class HotkeyVm : Observable
     public bool isClip => selectedAction.kind == "clip";
     public string? warning { get; set => set(ref field, value); }
     public bool warningIsError { get; set => set(ref field, value); }
-    public string? coreWarning { get; set; }
+    public CoreError? coreWarning { get; set; }
     public bool hasLocalError { get; set; }
 }
 
@@ -99,36 +101,38 @@ public sealed class HotkeysVm : Observable
     readonly SettingsViewModel owner;
     readonly Config c;
 
-    public static readonly List<ActionOption> actions =
+    public List<ActionOption> actions { get; } =
     [
-        new() { kind = "clip", label = "Clipar os últimos" },
-        new() { kind = "toggleRecording", label = "Iniciar ou parar gravação" },
-        new() { kind = "toggleVoice", label = "Ligar ou desligar a voz" },
-        new() { kind = "toggleBuffer", label = "Pausar ou retomar o buffer" }
+        new() { kind = "clip", label = Loc.t("hotkeys.action.clip") },
+        new() { kind = "toggleRecording", label = Loc.t("hotkeys.action.record") },
+        new() { kind = "toggleVoice", label = Loc.t("hotkeys.action.voice") },
+        new() { kind = "toggleBuffer", label = Loc.t("hotkeys.action.buffer") }
     ];
 
     static readonly Dictionary<string, string> reserved = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Alt+Tab"] = "O Windows usa esse atalho para trocar de janela.",
-        ["Alt+F4"] = "O Windows usa esse atalho para fechar janelas.",
-        ["Ctrl+Alt+Delete"] = "Reservado pelo Windows.",
-        ["Win+L"] = "O Windows usa esse atalho para bloquear o PC.",
-        ["Win+G"] = "Abre a Xbox Game Bar.",
-        ["Alt+Win+R"] = "Usado pela gravação da Xbox Game Bar.",
-        ["Alt+Win+G"] = "Usado pela Xbox Game Bar para salvar os últimos momentos.",
-        ["Alt+Win+PrintScreen"] = "Usado pela Xbox Game Bar para capturas de tela.",
-        ["Ctrl+Shift+Escape"] = "Abre o Gerenciador de Tarefas.",
-        ["Win+D"] = "Mostra a área de trabalho."
+        ["Alt+Tab"] = "hotkeys.reserved.altTab",
+        ["Alt+F4"] = "hotkeys.reserved.altF4",
+        ["Ctrl+Alt+Delete"] = "hotkeys.reserved.ctrlAltDelete",
+        ["Win+L"] = "hotkeys.reserved.winL",
+        ["Win+G"] = "hotkeys.reserved.winG",
+        ["Alt+Win+R"] = "hotkeys.reserved.altWinR",
+        ["Alt+Win+G"] = "hotkeys.reserved.altWinG",
+        ["Alt+Win+PrintScreen"] = "hotkeys.reserved.altWinPrintScreen",
+        ["Ctrl+Shift+Escape"] = "hotkeys.reserved.ctrlShiftEscape",
+        ["Win+D"] = "hotkeys.reserved.winD"
     };
 
     static readonly Dictionary<string, string> soft = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Alt+F10"] = "Também é o atalho do Replay Instantâneo da NVIDIA. Se ele estiver ligado no NVIDIA App, desative por lá.",
-        ["Alt+F9"] = "Também é o atalho de gravação da NVIDIA. Se ele estiver ligado no NVIDIA App, desative por lá.",
-        ["Alt+Z"] = "Abre a sobreposição do NVIDIA App.",
-        ["Alt+F1"] = "Também é o atalho de captura de tela da NVIDIA.",
-        ["Alt+R"] = "Mostra as estatísticas da sobreposição da NVIDIA."
+        ["Alt+F10"] = "hotkeys.soft.altF10",
+        ["Alt+F9"] = "hotkeys.soft.altF9",
+        ["Alt+Z"] = "hotkeys.soft.altZ",
+        ["Alt+F1"] = "hotkeys.soft.altF1",
+        ["Alt+R"] = "hotkeys.soft.altR"
     };
+
+    static readonly HashSet<string> hotkeyCodes = ["hotkey.inUse", "hotkey.registerFailed", "hotkey.duplicate"];
 
     public HotkeysVm(SettingsViewModel owner, Config c)
     {
@@ -168,32 +172,32 @@ public sealed class HotkeysVm : Observable
             var error = false;
             if (k.Length == 0)
             {
-                warning = "Clique no campo e pressione as teclas.";
+                warning = Loc.t("hotkeys.empty");
                 error = true;
             }
             else if (bindings.Any(o => o != b && normalize(o.keys).Equals(k, StringComparison.OrdinalIgnoreCase)))
             {
-                warning = "Esse atalho já está em uso por outra ação do Lance.";
+                warning = Loc.t("hotkeys.duplicate");
                 error = true;
             }
             else if (reserved.TryGetValue(k, out var r))
             {
-                warning = r;
+                warning = Loc.t(r);
                 error = true;
             }
             else if (!k.Contains('+') && !(k.StartsWith('F') && k.Length > 1 && char.IsDigit(k[1])) && k != "PrintScreen" && k != "Pause")
             {
-                warning = "Use pelo menos um modificador (Ctrl, Alt ou Shift) para não disparar sem querer.";
+                warning = Loc.t("hotkeys.needsModifier");
                 error = true;
             }
             else if (soft.TryGetValue(k, out var s))
             {
-                warning = s;
+                warning = Loc.t(s);
             }
             b.hasLocalError = error;
-            if (!error && b.coreWarning is not null)
+            if (!error && b.coreWarning is { } e)
             {
-                warning = b.coreWarning;
+                warning = Loc.core(e.code, e.args, e.message);
                 error = true;
             }
             b.warning = warning;
@@ -207,22 +211,35 @@ public sealed class HotkeysVm : Observable
 
     public bool hasUnsaved => bindings.Any(b => b.hasLocalError);
 
-    public void onCoreError(string message)
+    public void onCoreError(CoreError e)
     {
+        if (e.code is null || !hotkeyCodes.Contains(e.code) || e.args.Count == 0) return;
+        var target = normalize(e.args[0]);
         var matched = false;
         foreach (var b in bindings)
         {
             var k = normalize(b.keys);
-            if (k.Length == 0 || !message.Contains("atalho " + k + " ", StringComparison.OrdinalIgnoreCase)) continue;
-            b.coreWarning = message;
+            if (k.Length == 0 || !k.Equals(target, StringComparison.OrdinalIgnoreCase)) continue;
+            b.coreWarning = e;
             matched = true;
         }
         if (matched) validate();
     }
 
+    public void carryFrom(HotkeysVm? previous)
+    {
+        if (previous is null) return;
+        foreach (var b in bindings)
+        {
+            var old = previous.bindings.FirstOrDefault(o => o.binding.id == b.binding.id);
+            if (old?.coreWarning is not null && normalize(old.keys).Equals(normalize(b.keys), StringComparison.OrdinalIgnoreCase)) b.coreWarning = old.coreWarning;
+        }
+        validate();
+    }
+
     void add()
     {
-        var b = new HotkeyBinding { id = "atalho" + Guid.NewGuid().ToString("N")[..6], keys = "", action = new ClipAction { seconds = 60 } };
+        var b = new HotkeyBinding { id = "hotkey" + Guid.NewGuid().ToString("N")[..6], keys = "", action = new ClipAction { seconds = 60 } };
         c.hotkeys.Add(b);
         bindings.Add(new HotkeyVm(this, b));
         changed();

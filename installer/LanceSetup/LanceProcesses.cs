@@ -30,6 +30,7 @@ namespace LanceSetup
         const uint synchronize = 0x100000;
         const uint terminate = 0x0001;
         const uint waitObject0 = 0;
+        const uint waitTimeout = 0x102;
         const uint wmClose = 0x0010;
         const uint gwOwner = 4;
 
@@ -93,12 +94,17 @@ namespace LanceSetup
             return pids;
         }
 
-        static bool inside(string path, string folder) => path != null && string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), folder, StringComparison.OrdinalIgnoreCase);
+        static bool inside(string path, string folder)
+        {
+            if (path == null) return false;
+            try { return string.Equals(Dirs.resolved(Path.GetDirectoryName(Path.GetFullPath(path))), folder, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
 
         public static List<LanceProcess> inFolder(string dir)
         {
             var list = new List<LanceProcess>();
-            var folder = Dirs.full(dir);
+            var folder = Dirs.resolved(dir);
             foreach (var name in new[] { "lance-core", "Lance" })
             {
                 foreach (var pid in pidsOf(name))
@@ -130,20 +136,27 @@ namespace LanceSetup
                 if (list.Count == 0) return true;
                 try
                 {
+                    var early = list.Where(p => !p.isCore && !hasExited(p)).ToList();
+                    if (early.Count > 0 && signalUiExit())
+                    {
+                        Log.write("pedido de saída enviado à interface (" + uiExitEvent + ")");
+                        var uiDeadline = DateTime.UtcNow.AddSeconds(3);
+                        foreach (var u in early) waitUntil(u, uiDeadline);
+                    }
                     var cores = list.Where(p => p.isCore).ToList();
                     if (cores.Count > 0)
                     {
-                        status("Fechando o Lance (se ele estiver salvando um clipe, espera terminar)...");
+                        status(T.t("setup.status.closingCore"));
                         var asked = sendShutdown(new HashSet<int>(cores.Select(c => c.pid)));
                         Log.write("pedido de encerramento pelo pipe " + Names.pipeName + ": " + (asked ? "enviado" : "falhou"));
                         var deadline = DateTime.UtcNow.AddSeconds(asked ? 15 : 2);
                         foreach (var c in cores) waitUntil(c, deadline);
                         foreach (var c in cores.Where(c => !hasExited(c))) kill(c, dir);
                     }
-                    var uis = list.Where(p => !p.isCore).ToList();
+                    var uis = list.Where(p => !p.isCore && !hasExited(p)).ToList();
                     if (uis.Count > 0)
                     {
-                        status("Fechando a janela do Lance...");
+                        status(T.t("setup.status.closingWindow"));
                         foreach (var u in uis.Where(u => !hasExited(u))) Log.write("fechando a janela do Lance (pid " + u.pid + "): " + (closeWindows(u.pid) ? "pedido enviado" : "sem janela visível"));
                         var deadline = DateTime.UtcNow.AddSeconds(5);
                         foreach (var u in uis) waitUntil(u, deadline);
@@ -161,6 +174,33 @@ namespace LanceSetup
             return left.Count == 0;
         }
 
+        public static bool waitExit(int pid, int seconds)
+        {
+            var h = openProcess(synchronize | queryLimitedInformation, false, pid);
+            if (h == IntPtr.Zero) h = openProcess(synchronize, false, pid);
+            if (h == IntPtr.Zero)
+            {
+                Log.write("processo " + pid + " já saiu (erro " + Marshal.GetLastWin32Error() + ")");
+                return true;
+            }
+            try
+            {
+                Log.write("esperando o processo " + pid + " (" + (pathOf(h) ?? "?") + ") sair, até " + seconds + " s");
+                var r = waitForSingleObject(h, (uint)Math.Min(int.MaxValue, seconds * 1000L));
+                if (r == waitTimeout)
+                {
+                    Log.write("o processo " + pid + " não saiu em " + seconds + " s; nada foi alterado");
+                    return false;
+                }
+                Log.write(r == waitObject0 ? "processo " + pid + " saiu" : "espera pelo processo " + pid + " falhou (" + r + "); seguindo");
+                return true;
+            }
+            finally
+            {
+                closeHandle(h);
+            }
+        }
+
         public static string elsewhere(string dir, bool cores, bool uis)
         {
             var names = new List<string>();
@@ -175,6 +215,34 @@ namespace LanceSetup
                 }
             }
             return null;
+        }
+
+        public static string uiExitEvent => @"Local\LanceUiExit" + (Names.pipeName.Equals("lance-core", StringComparison.OrdinalIgnoreCase) ? "" : "-" + pipeTag(Names.pipeName));
+
+        public static string pipeTag(string pipe)
+        {
+            var last = pipe.Substring(pipe.LastIndexOf('\\') + 1);
+            return new string(last.Select(c => (c < 128 && char.IsLetterOrDigit(c)) || c == '-' || c == '_' ? c : '_').ToArray());
+        }
+
+        static bool signalUiExit()
+        {
+            try
+            {
+                using (var e = EventWaitHandle.OpenExisting(uiExitEvent))
+                {
+                    return e.Set();
+                }
+            }
+            catch (WaitHandleCannotBeOpenedException)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Log.write("evento " + uiExitEvent + ": " + ex.Message);
+                return false;
+            }
         }
 
         static bool closeWindows(int pid)

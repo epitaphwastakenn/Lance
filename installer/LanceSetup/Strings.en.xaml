@@ -1,0 +1,152 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <sys:String x:Key="setup.window.install">Install Lance</sys:String>
+    <sys:String x:Key="setup.window.uninstall">Uninstall Lance</sys:String>
+    <sys:String x:Key="setup.tagline">Screen clips with your NVIDIA graphics card</sys:String>
+    <sys:String x:Key="setup.footer.test">test {0}</sys:String>
+
+    <sys:String x:Key="setup.welcome.body">Lance keeps the last few minutes of your screen at all times and saves a clip when you press a hotkey or say "Jarvis, clip that". It records with the NVIDIA encoder, without slowing your game down.</sys:String>
+    <sys:String x:Key="setup.contents.title">What will be installed</sys:String>
+    <sys:String x:Key="setup.contents.app">Lance: the app window and the recording engine, which stays in the tray</sys:String>
+    <sys:String x:Key="setup.contents.ffmpeg">FFmpeg, for clip previews and exports</sys:String>
+    <sys:String x:Key="setup.contents.voice">Vosk and the voice models (English and Portuguese), for voice commands</sys:String>
+    <sys:String x:Key="setup.welcome.size">Space needed: {0}  ·  {1} files</sys:String>
+    <sys:String x:Key="setup.welcome.upgrade">Updates Lance {0} installed in {1}. Settings and clips are kept.</sys:String>
+    <sys:String x:Key="setup.welcome.other">Another Lance is open ({0}). Setup leaves it alone; quit it from the tray (Exit) before opening the installed one.</sys:String>
+    <sys:String x:Key="setup.runtime.title">The .NET Desktop Runtime 10 is missing</sys:String>
+    <sys:String x:Key="setup.runtime.body">The Lance window needs it; the recording engine works without it. You can install now and get .NET later.</sys:String>
+    <sys:String x:Key="setup.runtime.download">Get .NET 10</sys:String>
+
+    <sys:String x:Key="setup.options.title">Install options</sys:String>
+    <sys:String x:Key="setup.options.subtitle">Choose where Lance goes and how it starts</sys:String>
+    <sys:String x:Key="setup.options.folder">Install folder</sys:String>
+    <sys:String x:Key="setup.options.browse">Browse...</sys:String>
+    <sys:String x:Key="setup.options.browseTitle">Choose where to install Lance</sys:String>
+    <sys:String x:Key="setup.options.hint">Settings and clips live outside this folder and stay there when you update Lance.</sys:String>
+    <sys:String x:Key="setup.options.startMenu">Start menu shortcut</sys:String>
+    <sys:String x:Key="setup.options.startMenuHint">Always created.</sys:String>
+    <sys:String x:Key="setup.options.desktop">Desktop shortcut</sys:String>
+    <sys:String x:Key="setup.options.autostart">Start with Windows</sys:String>
+    <sys:String x:Key="setup.options.autostartHint">Starts hidden in the tray, already keeping the replay buffer.</sys:String>
+    <sys:String x:Key="setup.options.launch">Open Lance when done</sys:String>
+
+    <sys:String x:Key="setup.button.next">Next</sys:String>
+    <sys:String x:Key="setup.button.back">Back</sys:String>
+    <sys:String x:Key="setup.button.cancel">Cancel</sys:String>
+    <sys:String x:Key="setup.button.install">Install</sys:String>
+    <sys:String x:Key="setup.button.update">Update</sys:String>
+    <sys:String x:Key="setup.button.uninstall">Uninstall</sys:String>
+    <sys:String x:Key="setup.button.finish">Finish</sys:String>
+    <sys:String x:Key="setup.button.close">Close</sys:String>
+
+    <sys:String x:Key="setup.uninstall.body">This removes Lance from this folder, its shortcuts and starting with Windows. The replay buffer, logs and cache are deleted too, because the buffer holds what went through the screen and the microphone.</sys:String>
+    <sys:String x:Key="setup.uninstall.config">Also delete the settings</sys:String>
+    <sys:String x:Key="setup.uninstall.clips">Also delete my clips and recordings</sys:String>
+    <sys:String x:Key="setup.uninstall.clipsWarning">Warning: they are deleted for good and do not go to the Recycle Bin.</sys:String>
+    <sys:String x:Key="setup.uninstall.clipsWith">(with {0} and {1})</sys:String>
+    <sys:String x:Key="setup.uninstall.clipsAnd">and {0}</sys:String>
+
+    <sys:String x:Key="setup.progress.installing">Installing Lance</sys:String>
+    <sys:String x:Key="setup.progress.updating">Updating Lance</sys:String>
+    <sys:String x:Key="setup.progress.uninstalling">Uninstalling Lance</sys:String>
+    <sys:String x:Key="setup.status.preparing">Preparing...</sys:String>
+    <sys:String x:Key="setup.status.verifying">Checking the package...</sys:String>
+    <sys:String x:Key="setup.status.closing">Closing Lance...</sys:String>
+    <sys:String x:Key="setup.status.closingCore">Closing Lance (if it is saving a clip, waiting for it to finish)...</sys:String>
+    <sys:String x:Key="setup.status.closingWindow">Closing the Lance window...</sys:String>
+    <sys:String x:Key="setup.status.copying">Copying the files...</sys:String>
+    <sys:String x:Key="setup.status.swapping">Swapping the files...</sys:String>
+    <sys:String x:Key="setup.status.shortcuts">Creating the shortcuts...</sys:String>
+    <sys:String x:Key="setup.status.registering">Registering in Windows Apps...</sys:String>
+    <sys:String x:Key="setup.status.cleaning">Cleaning up...</sys:String>
+    <sys:String x:Key="setup.status.done">Done</sys:String>
+    <sys:String x:Key="setup.status.removingLinks">Removing the shortcuts and starting with Windows...</sys:String>
+    <sys:String x:Key="setup.status.removingData">Deleting the replay buffer, the logs and the cache...</sys:String>
+    <sys:String x:Key="setup.status.removingConfig">Deleting the settings...</sys:String>
+    <sys:String x:Key="setup.status.removingClips">Deleting the clips and recordings...</sys:String>
+    <sys:String x:Key="setup.status.removingFiles">Deleting the Lance files...</sys:String>
+
+    <sys:String x:Key="setup.done.installed">Lance installed</sys:String>
+    <sys:String x:Key="setup.done.updated">Lance updated</sys:String>
+    <sys:String x:Key="setup.done.version">Version {0}</sys:String>
+    <sys:String x:Key="setup.done.heading">All set</sys:String>
+    <sys:String x:Key="setup.done.text">Lance {0} is in {1}.</sys:String>
+    <sys:String x:Key="setup.done.uninstalled">Lance uninstalled</sys:String>
+    <sys:String x:Key="setup.done.uninstallIncomplete">Uninstall incomplete</sys:String>
+    <sys:String x:Key="setup.done.removedHeading">Lance was removed</sys:String>
+    <sys:String x:Key="setup.done.leftHeading">Some files were left</sys:String>
+    <sys:String x:Key="setup.done.removedText">The program files, the shortcuts and the replay buffer were deleted.</sys:String>
+    <sys:String x:Key="setup.done.leftText">Could not delete: {0}. Close the programs using these files and run the uninstaller again.</sys:String>
+    <sys:String x:Key="setup.done.nothingLeft">Nothing from Lance was left on this computer.</sys:String>
+    <sys:String x:Key="setup.tip.tray">It lives in the tray icon, near the clock. Closing the window does not stop recording.</sys:String>
+    <sys:String x:Key="setup.tip.hotkeys">Alt+F10 saves the last 2 minutes; Alt+F11, the last 30 seconds; Alt+F9 starts and stops a recording.</sys:String>
+    <sys:String x:Key="setup.tip.uninstall">To uninstall: Windows Settings &gt; Apps &gt; Lance &gt; Uninstall.</sys:String>
+    <sys:String x:Key="setup.tip.runtime">Install the .NET Desktop Runtime 10 to open the Lance window. Until then, the engine already records from the tray.</sys:String>
+
+    <sys:String x:Key="setup.fail.install">The installation did not work</sys:String>
+    <sys:String x:Key="setup.fail.uninstall">The uninstall did not work</sys:String>
+    <sys:String x:Key="setup.fail.heading">Something went wrong</sys:String>
+    <sys:String x:Key="setup.fail.logTip">The details are in the log: {0}</sys:String>
+    <sys:String x:Key="setup.fail.register">Could not register Lance in Windows Apps.</sys:String>
+    <sys:String x:Key="setup.fail.autostart">Could not make Lance start with Windows.</sys:String>
+    <sys:String x:Key="setup.fail.shortcuts">Could not create the Lance shortcuts in the Start menu or on the desktop.</sys:String>
+    <sys:String x:Key="setup.fail.access">No permission to write to {0}. Choose a folder in your user profile, like the suggested one.</sys:String>
+    <sys:String x:Key="setup.fail.diskFull">The disk ran out of space during the installation.</sys:String>
+    <sys:String x:Key="setup.fail.inUse">A file in {0} is open in another program. Close it and try again.</sys:String>
+    <sys:String x:Key="setup.fail.corrupt">The installer package is corrupted. Download Lance-Setup.exe again.</sys:String>
+    <sys:String x:Key="setup.log.open">Open the log (Lance-Setup.log)</sys:String>
+
+    <sys:String x:Key="setup.question.title">Lance is open. Close it and continue?</sys:String>
+    <sys:String x:Key="setup.question.install">If it is saving a clip, Setup waits for it to finish. Your settings and clips are not touched.</sys:String>
+    <sys:String x:Key="setup.question.uninstall">If it is saving a clip, the uninstaller waits for it to finish before continuing.</sys:String>
+    <sys:String x:Key="setup.question.yes">Close and continue</sys:String>
+
+    <sys:String x:Key="setup.dir.empty">Choose the folder where Lance will live.</sys:String>
+    <sys:String x:Key="setup.dir.network">Choose a folder on a disk of this computer (network folders do not work).</sys:String>
+    <sys:String x:Key="setup.dir.invalid">This path is not valid. Use something like C:\Programs\Lance.</sys:String>
+    <sys:String x:Key="setup.dir.protected">This is a Windows or user folder. Choose a subfolder just for Lance, for example {0}.</sys:String>
+    <sys:String x:Key="setup.dir.admin">This folder needs administrator rights. Choose a folder in your user profile, like the suggested one.</sys:String>
+    <sys:String x:Key="setup.dir.isFile">A file with this name already exists. Choose another folder.</sys:String>
+    <sys:String x:Key="setup.dir.notEmpty">This folder already has other files and is not a Lance folder. Choose an empty or new folder.</sys:String>
+    <sys:String x:Key="setup.dir.selfInside">Setup is inside this folder. Run Lance-Setup.exe from somewhere else (for example, Downloads).</sys:String>
+    <sys:String x:Key="setup.dir.driveMissing">Drive {0} is not available.</sys:String>
+    <sys:String x:Key="setup.dir.space">Not enough space on drive {0}: Lance needs {1} and {2} are free.</sys:String>
+
+    <sys:String x:Key="setup.error.unknownOption">Unknown option: {0}</sys:String>
+    <sys:String x:Key="setup.error.badValue">Invalid value: {0}</sys:String>
+    <sys:String x:Key="setup.error.portableNeedsUpdate">/PORTABLE only works together with /UPDATE.</sys:String>
+    <sys:String x:Key="setup.error.updateUninstall">/UPDATE cannot be combined with /UNINSTALL.</sys:String>
+    <sys:String x:Key="setup.error.options">Options: /S, /D=&lt;folder&gt;, /NODESKTOP, /NOAUTOSTART, /NOLAUNCH, /LANG=en|pt-BR, /RESULT=&lt;file&gt;, /UPDATE [/PORTABLE] [/WAITPID=&lt;pid&gt;] [/RELAUNCH=none|core|core,ui], /uninstall [/S] [/KEEPCONFIG | /DELETECONFIG] [/DELETECLIPS].</sys:String>
+    <sys:String x:Key="setup.error.alreadyOpen">Lance Setup is already open in another window.</sys:String>
+    <sys:String x:Key="setup.error.unexpected">Unexpected error: {0}</sys:String>
+    <sys:String x:Key="setup.error.incomplete">The installer is incomplete or corrupted. Download Lance-Setup.exe again.</sys:String>
+    <sys:String x:Key="setup.error.notFound">Could not find a Lance installation.</sys:String>
+    <sys:String x:Key="setup.error.notFoundUser">Could not find a Lance installation for this user.</sys:String>
+    <sys:String x:Key="setup.error.notFoundIn">Could not find a Lance installation in {0}.</sys:String>
+    <sys:String x:Key="setup.error.noFolder">(no folder)</sys:String>
+    <sys:String x:Key="setup.error.testHome">Test mode: the folder must be inside LANCE_HOME.</sys:String>
+    <sys:String x:Key="setup.error.closeFailed">Could not close the Lance running from {0}. Quit it from the tray (right-click &gt; Exit) and try again.</sys:String>
+    <sys:String x:Key="setup.error.updateTarget">Not a Lance folder: {0}</sys:String>
+    <sys:String x:Key="setup.error.downgrade">A newer version is already installed ({0}).</sys:String>
+    <sys:String x:Key="setup.error.sameVersion">Version {0} is already installed.</sys:String>
+    <sys:String x:Key="setup.error.waitTimeout">Lance did not close in time (it may be saving a clip). Nothing was changed.</sys:String>
+    <sys:String x:Key="setup.error.nothingChanged">Nothing was changed.</sys:String>
+    <sys:String x:Key="setup.error.seeLog">The details are in {0}.</sys:String>
+    <sys:String x:Key="setup.error.simulated">Simulated failure at step "{0}" (test mode).</sys:String>
+
+    <sys:String x:Key="setup.payload.badHeader">The installer is corrupted (invalid package header). Download Lance-Setup.exe again.</sys:String>
+    <sys:String x:Key="setup.payload.short">The installer is incomplete. Download Lance-Setup.exe again.</sys:String>
+    <sys:String x:Key="setup.payload.hash">The installer is corrupted (the SHA-256 check failed). Download Lance-Setup.exe again.</sys:String>
+    <sys:String x:Key="setup.payload.badPath">The package has an invalid path: {0}</sys:String>
+    <sys:String x:Key="setup.payload.badSize">A file came out of the package with the wrong size: {0}</sys:String>
+
+    <sys:String x:Key="setup.note.otherOpen">Another Lance is open ({0}). The buffer, logs, cache, settings and clips were kept, because it uses the same files.</sys:String>
+    <sys:String x:Key="setup.note.configKept">The settings were kept in {0}.</sys:String>
+    <sys:String x:Key="setup.note.clipsKept">The clips were kept in {0}.</sys:String>
+    <sys:String x:Key="setup.note.folderKept">The folder {0} was kept because it has files that are not from Lance.</sys:String>
+    <sys:String x:Key="setup.note.cannotDelete">Could not delete {0} (a file is in use).</sys:String>
+
+    <sys:String x:Key="setup.shortcut.description">Lance: screen clips with your NVIDIA graphics card</sys:String>
+</ResourceDictionary>

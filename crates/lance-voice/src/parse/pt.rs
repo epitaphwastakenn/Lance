@@ -1,25 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum VoiceCommand {
-    Clip { seconds: u32 },
-    ClipDefault,
-    StartRecording,
-    StopRecording
-}
-
-impl VoiceCommand {
-    pub fn label(&self) -> String {
-        match self {
-            VoiceCommand::Clip { seconds } => format!("clip:{seconds}"),
-            VoiceCommand::ClipDefault => "clipDefault".into(),
-            VoiceCommand::StartRecording => "startRecording".into(),
-            VoiceCommand::StopRecording => "stopRecording".into()
-        }
-    }
-}
-
-pub const maxClipSeconds: u32 = 3600;
-
-pub(crate) const unkToken: &str = "[unk]";
+use super::{VoiceCommand, maxClipSeconds, stripAccents, unkToken};
 
 pub(crate) const clipVerbs: &[&str] = &["clipe", "clip", "grava", "salva", "corta"];
 pub(crate) const fillerWords: &[&str] = &["os", "as", "o", "a", "isso", "aí", "últimos", "últimas", "último", "última", "até", "atrás", "de", "por", "favor"];
@@ -39,44 +18,6 @@ pub(crate) fn grammarVocabulary() -> Vec<&'static str> {
         v.extend_from_slice(list);
     }
     v
-}
-
-pub fn stripAccents(s: &str) -> String {
-    s.chars()
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            _ => c
-        })
-        .collect()
-}
-
-pub fn normalizeWord(word: &str) -> String {
-    let lower = word.trim().to_lowercase();
-    if lower == unkToken {
-        return lower;
-    }
-    stripAccents(&lower).chars().filter(|c| c.is_alphanumeric() || *c == '-').collect()
-}
-
-pub(crate) fn tokenize(words: &[String]) -> Vec<String> {
-    words.iter().flat_map(|w| w.split_whitespace().map(normalizeWord).collect::<Vec<_>>()).filter(|w| !w.is_empty()).collect()
-}
-
-pub(crate) fn aliasTokens(aliases: &[String]) -> Vec<Vec<String>> {
-    let mut out: Vec<Vec<String>> = aliases.iter().map(|a| a.split_whitespace().map(normalizeWord).filter(|w| !w.is_empty()).collect::<Vec<_>>()).filter(|t| !t.is_empty()).collect();
-    out.sort_by(|a, b| b.len().cmp(&a.len()));
-    out.dedup();
-    out
-}
-
-pub(crate) fn matchAlias(tokens: &[String], at: usize, aliases: &[Vec<String>]) -> Option<usize> {
-    aliases.iter().find(|a| tokens.len() >= at + a.len() && tokens[at..at + a.len()] == a[..]).map(|a| a.len())
 }
 
 fn isIn(word: &str, list: &[&str]) -> bool {
@@ -272,36 +213,10 @@ pub(crate) fn parseBody(tokens: &[String]) -> Option<VoiceCommand> {
     parseDuration(rest).map(|seconds| VoiceCommand::Clip { seconds })
 }
 
-pub(crate) fn splitWake(tokens: &[String], aliases: &[Vec<String>]) -> Option<(usize, usize)> {
-    let start = tokens.iter().position(|w| w != unkToken)?;
-    let len = matchAlias(tokens, start, aliases)?;
-    Some((start, len))
-}
-
-pub fn parseCommand(words: &[String], wakeAliases: &[String]) -> Option<VoiceCommand> {
-    let tokens = tokenize(words);
-    let aliases = aliasTokens(wakeAliases);
-    let mut pos = 0;
-    while pos < tokens.len() && tokens[pos] == unkToken {
-        pos += 1;
-    }
-    if !aliases.is_empty() {
-        let (start, len) = splitWake(&tokens, &aliases)?;
-        pos = start + len;
-        while let Some(more) = matchAlias(&tokens, pos, &aliases) {
-            pos += more;
-        }
-    }
-    let mut end = tokens.len();
-    while end > pos && tokens[end - 1] == unkToken {
-        end -= 1;
-    }
-    parseBody(&tokens[pos..end])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::{normalizeWord, parseCommand};
 
     fn p(s: &str) -> Option<VoiceCommand> {
         let words: Vec<String> = s.split_whitespace().map(String::from).collect();

@@ -11,7 +11,7 @@ using Wpf.Ui.Controls;
 
 namespace Lance.ViewModels;
 
-public enum SettingsSection { Video, Buffer, Audio, Hotkeys, Voice, General }
+public enum SettingsSection { Video, Buffer, Audio, Hotkeys, Voice, Appearance, General }
 
 public sealed class Choice : Observable
 {
@@ -26,7 +26,7 @@ public sealed class Choice : Observable
         this.icon = icon;
     }
 
-    public string label { get; }
+    public string label { get; set => set(ref field, value); }
     public object value { get; }
     public string? detail { get; set => set(ref field, value); }
     public SymbolRegular icon { get; }
@@ -91,6 +91,11 @@ public sealed class SettingsViewModel : Observable
     Config? origin;
     Config? latest;
     bool externalSeen;
+    bool relocalizePending;
+    string saveKey = "settings.autoSave";
+    object?[] saveArgs = [];
+    string? saveRaw;
+    static readonly string[] sectionKeys = ["settings.section.video", "settings.section.buffer", "settings.section.audio", "settings.section.hotkeys", "settings.section.voice", "settings.appearance", "settings.section.general"];
 
     public SettingsViewModel(ShellViewModel shell)
     {
@@ -98,19 +103,13 @@ public sealed class SettingsViewModel : Observable
         saveTimer.Tick += (_, _) => { saveTimer.Stop(); _ = save(); };
         shell.core.levelsReceived += onLevels;
         shell.core.voiceHeard += h => voice?.onHeard(h);
-        shell.core.errorReceived += m => hotkeys?.onCoreError(m);
-        sections =
-        [
-            new Choice("Vídeo", SettingsSection.Video, c => section = (SettingsSection)c.value),
-            new Choice("Buffer", SettingsSection.Buffer, c => section = (SettingsSection)c.value),
-            new Choice("Áudio e faixas", SettingsSection.Audio, c => section = (SettingsSection)c.value),
-            new Choice("Atalhos", SettingsSection.Hotkeys, c => section = (SettingsSection)c.value),
-            new Choice("Voz", SettingsSection.Voice, c => section = (SettingsSection)c.value),
-            new Choice("Geral", SettingsSection.General, c => section = (SettingsSection)c.value)
-        ];
+        shell.core.errorReceived += e => hotkeys?.onCoreError(e);
+        SettingsSection[] order = [SettingsSection.Video, SettingsSection.Buffer, SettingsSection.Audio, SettingsSection.Hotkeys, SettingsSection.Voice, SettingsSection.Appearance, SettingsSection.General];
+        sections = order.Select((s, i) => new Choice(Loc.t(sectionKeys[i]), s, c => section = (SettingsSection)c.value)).ToList();
         section = SettingsSection.Video;
         sections[0].sync(true);
         retryCommand = new AsyncCommand(save);
+        prefs = new UiPrefsVm(shell);
     }
 
     public ShellViewModel shellVm => shell;
@@ -118,7 +117,17 @@ public sealed class SettingsViewModel : Observable
     public List<Choice> sections { get; }
     public ICommand retryCommand { get; }
     public Config? working { get; private set; }
-    public bool hasConfig { get; private set => set(ref field, value); }
+    public bool hasConfig
+    {
+        get;
+        private set
+        {
+            if (set(ref field, value)) raise(nameof(showLoading));
+        }
+    }
+
+    public bool showLoading => !hasConfig && section != SettingsSection.Appearance;
+    public UiPrefsVm prefs { get; }
     public VideoSettingsVm? video { get; private set => set(ref field, value); }
     public BufferSettingsVm? buffer { get; private set => set(ref field, value); }
     public AudioSettingsVm? audio { get; private set => set(ref field, value); }
@@ -127,7 +136,7 @@ public sealed class SettingsViewModel : Observable
     public GeneralSettingsVm? general { get; private set => set(ref field, value); }
     public List<MonitorInfo> monitors { get; private set; } = new();
     public List<AudioDeviceInfo> devices { get; private set; } = new();
-    public string saveText { get; private set => set(ref field, value); } = "As alterações são salvas automaticamente";
+    public string saveText => saveRaw ?? Loc.f(saveKey, saveArgs);
     public int saveKind { get; private set { set(ref field, value); raise(nameof(saveOk)); raise(nameof(saveBusy)); raise(nameof(saveFailed)); } }
     public bool saveOk => saveKind == 0;
     public bool saveBusy => saveKind == 1;
@@ -146,7 +155,9 @@ public sealed class SettingsViewModel : Observable
             raise(nameof(isAudio));
             raise(nameof(isHotkeys));
             raise(nameof(isVoice));
+            raise(nameof(isAppearance));
             raise(nameof(isGeneral));
+            raise(nameof(showLoading));
             shell.updateSubscription();
         }
     }
@@ -156,9 +167,92 @@ public sealed class SettingsViewModel : Observable
     public bool isAudio => section == SettingsSection.Audio;
     public bool isHotkeys => section == SettingsSection.Hotkeys;
     public bool isVoice => section == SettingsSection.Voice;
+    public bool isAppearance => section == SettingsSection.Appearance;
     public bool isGeneral => section == SettingsSection.General;
 
     public bool hasPendingSave => saving || pendingSave || saveTimer.IsEnabled;
+
+    void setSaveText(string key, params object?[] args)
+    {
+        saveRaw = null;
+        saveKey = key;
+        saveArgs = args;
+        raise(nameof(saveText));
+    }
+
+    void setSaveError(string message)
+    {
+        saveRaw = message;
+        raise(nameof(saveText));
+    }
+
+    public void relocalize()
+    {
+        for (var i = 0; i < sections.Count; i++) sections[i].label = Loc.t(sectionKeys[i]);
+        raise(nameof(saveText));
+        if (working is null) return;
+        if (hasPendingSave)
+        {
+            relocalizePending = true;
+            return;
+        }
+        rebuild();
+    }
+
+    void rebuild()
+    {
+        relocalizePending = false;
+        if (working is null) return;
+        var previousVoice = voice;
+        var previousHotkeys = hotkeys;
+        loading = true;
+        build(working);
+        loading = false;
+        voice!.carryFrom(previousVoice);
+        hotkeys!.carryFrom(previousHotkeys);
+        if (monitors.Count > 0) video!.setMonitors(monitors);
+        if (devices.Count > 0) applyDevices();
+        _ = loadLists();
+    }
+
+    void build(Config c)
+    {
+        video = new VideoSettingsVm(this, c);
+        buffer = new BufferSettingsVm(this, c);
+        audio = new AudioSettingsVm(this, c);
+        hotkeys = new HotkeysVm(this, c);
+        voice = new VoiceSettingsVm(this, c);
+        general = new GeneralSettingsVm(this, c);
+    }
+
+    public bool setLanguage(string language)
+    {
+        if (working is null) return false;
+        if (working.general.language == language) return true;
+        working.general.language = language;
+        changed();
+        saveNow();
+        return true;
+    }
+
+    public bool skipVersion(string version)
+    {
+        if (working is null) return false;
+        if (working.updates.skipVersion != version)
+        {
+            working.updates.skipVersion = version;
+            changed();
+            saveNow();
+        }
+        return true;
+    }
+
+    public void saveNow()
+    {
+        if (working is null) return;
+        saveTimer.Stop();
+        _ = save();
+    }
 
     public void onConfig(Config c)
     {
@@ -211,16 +305,12 @@ public sealed class SettingsViewModel : Observable
         origin = c.clone();
         latest = null;
         externalSeen = false;
-        video = new VideoSettingsVm(this, c);
-        buffer = new BufferSettingsVm(this, c);
-        audio = new AudioSettingsVm(this, c);
-        hotkeys = new HotkeysVm(this, c);
-        voice = new VoiceSettingsVm(this, c);
-        general = new GeneralSettingsVm(this, c);
+        relocalizePending = false;
+        build(c);
         hasConfig = true;
         loading = false;
-        if (wasTesting) voice.testing = true;
-        if (monitors.Count > 0) video.setMonitors(monitors);
+        if (wasTesting) voice!.testing = true;
+        if (monitors.Count > 0) video!.setMonitors(monitors);
         if (devices.Count > 0) applyDevices();
     }
 
@@ -263,9 +353,17 @@ public sealed class SettingsViewModel : Observable
         if (loading || working is null) return;
         pendingSave = true;
         saveKind = 1;
-        saveText = "Salvando";
+        setSaveText("settings.saving");
         saveTimer.Stop();
         saveTimer.Start();
+    }
+
+    void acceptSaved(Config saved)
+    {
+        origin = saved.clone();
+        if (latest is not null && JsonSerializer.Serialize(latest, Json.options) != JsonSerializer.Serialize(saved, Json.options)) return;
+        latest = null;
+        externalSeen = false;
     }
 
     public async Task save()
@@ -280,7 +378,7 @@ public sealed class SettingsViewModel : Observable
         saving = true;
         pendingSave = false;
         saveKind = 1;
-        saveText = "Salvando";
+        setSaveText("settings.saving");
         try
         {
             var merged = externalSeen && origin is not null && latest is not null;
@@ -289,8 +387,10 @@ public sealed class SettingsViewModel : Observable
             var saved = await core.setConfig(sent);
             lastSaved = saved?.clone();
             if (merged && saved is not null) latest = saved.clone();
+            else if (saved is not null) acceptSaved(saved);
             saveKind = 0;
-            saveText = hotkeys is { hasUnsaved: true } ? "Salvo, menos os atalhos marcados em vermelho" : "Salvo às " + DateTime.Now.ToString("HH:mm");
+            if (hotkeys is { hasUnsaved: true }) setSaveText("settings.savedExceptHotkeys");
+            else setSaveText("settings.savedAt", DateTime.Now.ToString("HH:mm"));
             if (!pendingSave && saved is not null)
             {
                 var a = JsonSerializer.Serialize(saved, Json.options);
@@ -302,13 +402,14 @@ public sealed class SettingsViewModel : Observable
         catch (Exception ex)
         {
             saveKind = 2;
-            saveText = ex.Message;
+            setSaveError(Loc.error(ex));
             Log.write("setConfig recusado: " + ex.Message);
         }
         finally
         {
             saving = false;
         }
+        if (relocalizePending && !hasPendingSave) rebuild();
     }
 }
 
@@ -365,22 +466,12 @@ public sealed class VideoSettingsVm : Observable
         var heights = new List<int> { 1080, 720 };
         if (v.outputHeight > 0 && !heights.Contains(v.outputHeight)) heights.Add(v.outputHeight);
         heights.Sort((x, y) => y.CompareTo(x));
-        resolution = new ChoiceGroup(heights.Select(x => ($"{x}p", (object)x, (string?)null)).Prepend(("Nativa", 0, null)), v.outputHeight, x => { v.outputHeight = (int)x; owner.changed(); });
-        codec = new ChoiceGroup(
-        [
-            ("H.264", VideoCodec.H264, "Abre em qualquer lugar. Ocupa mais espaço para a mesma qualidade."),
-            ("HEVC", VideoCodec.Hevc, "Recomendado. A mesma qualidade com cerca de 40 % menos espaço."),
-            ("AV1", VideoCodec.Av1, "O mais eficiente. Editores e celulares antigos podem não abrir.")
-        ], v.codec, x => { v.codec = (VideoCodec)x; owner.changed(); });
+        resolution = new ChoiceGroup(heights.Select(x => ($"{x}p", (object)x, (string?)null)).Prepend((Loc.t("video.native"), 0, null)), v.outputHeight, x => { v.outputHeight = (int)x; owner.changed(); });
+        codec = new ChoiceGroup([("H.264", VideoCodec.H264, Loc.t("video.codec.h264")), ("HEVC", VideoCodec.Hevc, Loc.t("video.codec.hevc")), ("AV1", VideoCodec.Av1, Loc.t("video.codec.av1"))], v.codec, x => { v.codec = (VideoCodec)x; owner.changed(); });
         var preset = qualityPresets.Contains(v.rateControl.bitrateKbps) && v.rateControl.mode == RateControlMode.Vbr ? (object)v.rateControl.bitrateKbps : "custom";
-        quality = new ChoiceGroup([("Equilibrada", 35_000, "35 Mbps"), ("Alta", 50_000, "50 Mbps"), ("Máxima", 80_000, "80 Mbps"), ("Personalizada", "custom", null)], preset, onQuality);
-        captureMethod = new ChoiceGroup(
-        [
-            ("Automático (recomendado)", CaptureMethod.Auto, "Usa o Windows Graphics Capture sem borda e troca para o Desktop Duplication se ele falhar. Foi o de menor impacto nos testes."),
-            ("Windows Graphics Capture", CaptureMethod.Wgc, "Sempre usa o Windows Graphics Capture, mesmo quando o Automático trocaria de método."),
-            ("Desktop Duplication", CaptureMethod.Duplication, "Método antigo, para quando o outro não funciona. Nos testes custou quase o dobro de FPS e não mostra o cursor.")
-        ], v.captureMethod, x => { v.captureMethod = (CaptureMethod)x; owner.changed(); raise(nameof(cursorHint)); });
-        monitorOptions = [new MonitorOption { id = "", title = "Monitor principal", detail = "Segue o monitor principal do Windows" }];
+        quality = new ChoiceGroup([(Loc.t("video.quality.balanced"), 35_000, "35 Mbps"), (Loc.t("video.quality.high"), 50_000, "50 Mbps"), (Loc.t("video.quality.max"), 80_000, "80 Mbps"), (Loc.t("video.quality.custom"), "custom", null)], preset, onQuality);
+        captureMethod = new ChoiceGroup([(Loc.t("video.method.auto"), CaptureMethod.Auto, Loc.t("video.method.auto.desc")), ("Windows Graphics Capture", CaptureMethod.Wgc, Loc.t("video.method.wgc.desc")), ("Desktop Duplication", CaptureMethod.Duplication, Loc.t("video.method.dup.desc"))], v.captureMethod, x => { v.captureMethod = (CaptureMethod)x; owner.changed(); raise(nameof(cursorHint)); });
+        monitorOptions = [primaryOption()];
         if (v.monitorId.Length > 0) monitorOptions.Add(new MonitorOption { id = v.monitorId, title = v.monitorId, detail = "" });
         syncing = true;
         selectedMonitor = monitorOptions.Last();
@@ -405,12 +496,20 @@ public sealed class VideoSettingsVm : Observable
         }
     }
 
+    static MonitorOption primaryOption() => new() { id = "", title = Loc.t("video.primary"), detail = Loc.t("video.primary.detail") };
+
+    static string monitorTitle(MonitorInfo m)
+    {
+        var name = m.name.Length > 0 ? m.name : m.id;
+        return m.primary ? Loc.f("video.primarySuffix", name) : name;
+    }
+
     public void setMonitors(List<MonitorInfo> list)
     {
         syncing = true;
-        var options = new List<MonitorOption> { new() { id = "", title = "Monitor principal", detail = "Segue o monitor principal do Windows" } };
-        options.AddRange(list.Select(m => new MonitorOption { id = m.id, title = (m.name.Length > 0 ? m.name : m.id) + (m.primary ? " (principal)" : ""), detail = $"{Format.resolution(m.width, m.height)}, {Format.hz(m.refreshHz)}" }));
-        if (v.monitorId.Length > 0 && options.All(o => o.id != v.monitorId)) options.Add(new MonitorOption { id = v.monitorId, title = v.monitorId + " (desconectado)", detail = "Volta a ser usado quando esse monitor for reconectado" });
+        var options = new List<MonitorOption> { primaryOption() };
+        options.AddRange(list.Select(m => new MonitorOption { id = m.id, title = monitorTitle(m), detail = $"{Format.resolution(m.width, m.height)}, {Format.hz(m.refreshHz)}" }));
+        if (v.monitorId.Length > 0 && options.All(o => o.id != v.monitorId)) options.Add(new MonitorOption { id = v.monitorId, title = Loc.f("video.disconnected", v.monitorId), detail = Loc.t("video.disconnected.detail") });
         monitorOptions = options;
         selectedMonitor = options.FirstOrDefault(o => o.id == v.monitorId) ?? options[0];
         var current = list.FirstOrDefault(m => m.id == v.monitorId) ?? list.FirstOrDefault(m => m.primary);
@@ -450,16 +549,16 @@ public sealed class VideoSettingsVm : Observable
         }
     }
 
-    public string estimate => $"Cerca de {Format.size((long)(v.rateControl.bitrateKbps * 125.0 * 60))} por minuto de vídeo";
+    public string estimate => Loc.f("video.estimate", Format.size((long)(v.rateControl.bitrateKbps * 125.0 * 60)));
 
     public string fpsHint => v.fps switch
     {
-        <= 30 => "30 fps pesa menos no jogo, mas movimentos rápidos ficam menos fluidos no clipe.",
-        <= 60 => "60 fps deixa os movimentos suaves. Escolha 30 se quiser o menor impacto no jogo.",
-        _ => "Acima de 60 fps o clipe fica mais fluido, mas pesa mais no jogo e ocupa mais espaço."
+        <= 30 => Loc.t("video.fps.30"),
+        <= 60 => Loc.t("video.fps.60"),
+        _ => Loc.t("video.fps.high")
     };
 
-    public string cursorHint => v.captureMethod == CaptureMethod.Duplication ? "O Desktop Duplication não captura o cursor. Use o Automático para mostrá-lo." : "Pode custar um pouco de FPS. Jogos com mira própria não precisam dele.";
+    public string cursorHint => v.captureMethod == CaptureMethod.Duplication ? Loc.t("video.cursor.dup") : Loc.t("video.cursor.hint");
 
     public bool captureCursor
     {
@@ -486,17 +585,13 @@ public sealed class BufferSettingsVm : Observable
         this.c = c;
         var minutes = c.buffer.seconds / 60.0;
         object current = c.buffer.seconds % 60 == 0 && new[] { 2, 5, 10, 20, 30 }.Contains((int)minutes) ? (int)minutes : "custom";
-        duration = new ChoiceGroup([("2 min", 2, null), ("5 min", 5, null), ("10 min", 10, null), ("20 min", 20, null), ("30 min", 30, null), ("Outro", "custom", null)], current, x =>
+        duration = new ChoiceGroup([("2 min", 2, null), ("5 min", 5, null), ("10 min", 10, null), ("20 min", 20, null), ("30 min", 30, null), (Loc.t("buffer.otherLength"), "custom", null)], current, x =>
         {
             if (x is int m) c.buffer.seconds = m * 60;
             raiseAll();
             owner.changed();
         });
-        storage = new ChoiceGroup(
-        [
-            ("Disco", BufferStorage.Disk, "Guarda o buffer em arquivos temporários no SSD. Quase não usa memória."),
-            ("Memória RAM", BufferStorage.Memory, "Nada é gravado no disco até você clipar. Usa a memória estimada abaixo.")
-        ], c.buffer.storage, x => { c.buffer.storage = (BufferStorage)x; raiseAll(); owner.changed(); });
+        storage = new ChoiceGroup([(Loc.t("buffer.disk"), BufferStorage.Disk, Loc.t("buffer.disk.desc")), (Loc.t("buffer.memory"), BufferStorage.Memory, Loc.t("buffer.memory.desc"))], c.buffer.storage, x => { c.buffer.storage = (BufferStorage)x; raiseAll(); owner.changed(); });
         chooseCommand = new Command(choose);
         resetCommand = new Command(() => { c.buffer.directory = ""; raiseAll(); owner.changed(); });
     }
@@ -539,9 +634,9 @@ public sealed class BufferSettingsVm : Observable
 
     public long estimateBytes => (long)((c.video.rateControl.bitrateKbps + c.audio.bitrateKbps * Math.Max(1, c.audio.tracks.Count)) * 125.0 * c.buffer.seconds);
 
-    public string estimate => c.buffer.storage == BufferStorage.Disk ? $"Até cerca de {Format.size(estimateBytes)} no disco" : $"Até cerca de {Format.size(estimateBytes)} de memória RAM";
+    public string estimate => Loc.f(c.buffer.storage == BufferStorage.Disk ? "buffer.estimate.disk" : "buffer.estimate.memory", Format.size(estimateBytes));
 
-    public string estimateDetail => $"{Format.spanLong(c.buffer.seconds)} a {c.video.rateControl.bitrateKbps / 1000} Mbps com {c.audio.tracks.Count} faixas de áudio";
+    public string estimateDetail => Loc.f("buffer.estimateDetail", Format.spanLong(c.buffer.seconds), c.video.rateControl.bitrateKbps / 1000, Loc.plural("plural.audioTrack", c.audio.tracks.Count));
 
     public string freeSpace
     {
@@ -552,7 +647,7 @@ public sealed class BufferSettingsVm : Observable
                 var root = Path.GetPathRoot(directoryText);
                 if (string.IsNullOrEmpty(root)) return "";
                 var d = new DriveInfo(root);
-                return $"{Format.size(d.AvailableFreeSpace)} livres em {root.TrimEnd('\\')}";
+                return Loc.f("buffer.free", Format.size(d.AvailableFreeSpace), root.TrimEnd('\\'));
             }
             catch (Exception)
             {
@@ -563,7 +658,7 @@ public sealed class BufferSettingsVm : Observable
 
     void choose()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Pasta do buffer", InitialDirectory = Directory.Exists(directoryText) ? directoryText : Paths.localData };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.t("buffer.folderTitle"), InitialDirectory = Directory.Exists(directoryText) ? directoryText : Paths.localData };
         if (dialog.ShowDialog() != true) return;
         c.buffer.directory = dialog.FolderName;
         raiseAll();
@@ -622,6 +717,32 @@ public sealed class GeneralSettingsVm : Observable
         }
     }
 
+    public UpdateVm updates => owner.shellVm.updater;
+
+    public bool checkUpdates
+    {
+        get => c.updates.check;
+        set
+        {
+            if (c.updates.check == value) return;
+            c.updates.check = value;
+            raise(nameof(checkUpdates));
+            owner.changed();
+        }
+    }
+
+    public bool autoUpdates
+    {
+        get => c.updates.auto;
+        set
+        {
+            if (c.updates.auto == value) return;
+            c.updates.auto = value;
+            raise(nameof(autoUpdates));
+            owner.changed();
+        }
+    }
+
     public double soundVolume
     {
         get => Math.Round(c.general.soundVolume * 100);
@@ -636,17 +757,17 @@ public sealed class GeneralSettingsVm : Observable
         }
     }
 
-    public string soundVolumeText => $"{soundVolume:0} %";
+    public string soundVolumeText => Format.percent(soundVolume.ToString("0", Loc.culture));
     public string clipsText => Paths.clipsDirectory(c);
     public string recordingsText => Paths.recordingsDirectory(c);
-    public string coreText => CoreLocator.find() ?? "Não encontrado. Coloque o lance-core.exe na mesma pasta do Lance.";
-    public string ffmpegText => Ffmpeg.available ? Ffmpeg.ffmpeg : "Não encontrado";
-    public string versionText => "Lance " + (typeof(GeneralSettingsVm).Assembly.GetName().Version?.ToString(3) ?? "0.1.0");
+    public string coreText => CoreLocator.find() ?? Loc.t("general.coreMissing");
+    public string ffmpegText => Ffmpeg.available ? Ffmpeg.ffmpeg : Loc.t("common.notFound");
+    public string versionText => "Lance " + AppInfo.version;
 
     void choose(bool clips)
     {
         var current = clips ? clipsText : recordingsText;
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = clips ? "Pasta dos clipes" : "Pasta das gravações", InitialDirectory = Directory.Exists(current) ? current : Paths.defaultClips };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.t(clips ? "general.clipsFolderTitle" : "general.recordingsFolderTitle"), InitialDirectory = Directory.Exists(current) ? current : Paths.defaultClips };
         if (dialog.ShowDialog() != true) return;
         if (clips) c.output.clipsDirectory = dialog.FolderName;
         else c.output.recordingsDirectory = dialog.FolderName;
@@ -676,8 +797,15 @@ public static class StartupRegistry
         }
     }
 
+    static bool sandboxed => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("LANCE_HOME"));
+
     public static bool set(bool on)
     {
+        if (sandboxed)
+        {
+            Log.write("inicialização: ignorada com LANCE_HOME");
+            return true;
+        }
         try
         {
             using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(runKey, true);
@@ -686,7 +814,7 @@ public static class StartupRegistry
                 var core = CoreLocator.find();
                 if (core is null)
                 {
-                    Toasts.error("Não encontrei o lance-core.exe para iniciar com o Windows.");
+                    Toasts.error(Loc.t("general.startup.coreMissing"));
                     return false;
                 }
                 key.SetValue(valueName, commandFor(core));
@@ -701,14 +829,14 @@ public static class StartupRegistry
         }
         catch (Exception ex)
         {
-            Toasts.error("Não foi possível alterar a inicialização: " + ex.Message);
+            Toasts.error(Loc.f("general.startup.failed", ex.Message));
             return false;
         }
     }
 
     public static void repair(bool wanted)
     {
-        if (!wanted) return;
+        if (!wanted || sandboxed) return;
         var core = CoreLocator.bundled();
         if (core is null) return;
         var expected = commandFor(core);

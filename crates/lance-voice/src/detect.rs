@@ -1,4 +1,4 @@
-use crate::parse::{VoiceCommand, aliasTokens, grammarVocabulary, matchAlias, normalizeWord, parseCommand, splitWake, stripAccents, unkToken};
+use crate::parse::{VoiceCommand, VoiceLang, aliasTokens, grammarVocabulary, matchAlias, normalizeWord, parseCommandIn, splitWake, stripAccents, unkToken};
 use crate::vosk::{Model, Recognizer};
 use anyhow::Result;
 use lance_ipc::{VoiceConfig, VoiceHeard};
@@ -132,10 +132,10 @@ pub(crate) fn vocabPhrase(model: &Model, phrase: &str) -> Option<String> {
     if parts.is_empty() { None } else { Some(parts.join(" ")) }
 }
 
-pub(crate) fn resolveAliases(model: &Model, config: &VoiceConfig) -> Vec<String> {
+pub(crate) fn resolveAliases(model: &Model, config: &VoiceConfig, lang: VoiceLang) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for ww in &config.wakeWords {
-        let mut list: Vec<String> = ww.aliases.clone();
+        let mut list: Vec<String> = ww.aliasesFor(lang.tag()).iter().filter(|a| !a.trim().is_empty()).cloned().collect();
         if list.is_empty() {
             list.push(ww.word.clone());
         }
@@ -148,12 +148,12 @@ pub(crate) fn resolveAliases(model: &Model, config: &VoiceConfig) -> Vec<String>
                         out.push(v);
                     }
                 }
-                None => log::warn!("voice: palavra de ativação '{a}' fora do vocabulário do modelo, ignorada")
+                None => log::warn!("voice: wake word '{a}' is not in the {} model vocabulary, ignored", lang.tag())
             }
         }
         if kept == 0 && !ww.word.trim().is_empty() {
             let auto: Vec<String> = crate::calib::candidateWords(model, &ww.word).into_iter().take(2).collect();
-            log::warn!("voice: nenhum alias válido para '{}', usando respellings automáticos {:?}", ww.word, auto);
+            log::warn!("voice: no usable alias for '{}' in {}, using automatic respellings {:?}", ww.word, lang.tag(), auto);
             for v in auto {
                 if !out.contains(&v) {
                     out.push(v);
@@ -164,7 +164,7 @@ pub(crate) fn resolveAliases(model: &Model, config: &VoiceConfig) -> Vec<String>
     out
 }
 
-fn grammarWords(model: &Model, aliases: &[String]) -> Vec<String> {
+pub(crate) fn grammarWords(model: &Model, aliases: &[String], lang: VoiceLang) -> Vec<String> {
     let mut words: Vec<String> = Vec::new();
     for a in aliases {
         for w in a.split_whitespace() {
@@ -173,14 +173,14 @@ fn grammarWords(model: &Model, aliases: &[String]) -> Vec<String> {
             }
         }
     }
-    for w in grammarVocabulary() {
+    for w in grammarVocabulary(lang) {
         match vocabForm(model, w) {
             Some(v) => {
                 if !words.contains(&v) {
                     words.push(v);
                 }
             }
-            None => log::info!("voice: palavra de comando '{w}' fora do vocabulário, removida da gramática")
+            None => log::info!("voice: command word '{w}' is not in the {} model vocabulary, removed from the grammar", lang.tag())
         }
     }
     words
@@ -191,8 +191,54 @@ fn grammarJson(mut words: Vec<String>) -> String {
     serde_json::to_string(&words).unwrap_or_else(|_| "[\"[unk]\"]".into())
 }
 
-pub(crate) fn commandGrammar(model: &Model, aliases: &[String]) -> String {
-    grammarJson(grammarWords(model, aliases))
+pub(crate) fn commandGrammar(model: &Model, aliases: &[String], lang: VoiceLang) -> String {
+    grammarJson(grammarWords(model, aliases, lang))
+}
+
+const reasonTexts: &[(&str, &str)] = &[
+    ("voice.reason.nothing", "nothing recognized"),
+    ("voice.reason.unrecognized", "speech not recognized"),
+    ("voice.reason.noWake", "no wake word"),
+    ("voice.reason.lowWake", "low confidence in the wake word ({0} < {1})"),
+    ("voice.reason.unknownCommand", "command not recognized"),
+    ("voice.reason.midSentence", "wake word in the middle of a sentence"),
+    ("voice.reason.soundAlike", "word that sounds like the wake word ({0})"),
+    ("voice.reason.notCommand", "sentence doesn't look like a command ({0})"),
+    ("voice.reason.beyondCommand", "speech beyond the command ({0})"),
+    ("voice.reason.armed", "wake word heard, waiting for the command"),
+    ("voice.reason.testMode", "test mode"),
+    ("voice.reason.cooldown", "waiting for the interval between commands")
+];
+
+pub fn reasonText(code: &str, args: &[String]) -> String {
+    let template = reasonTexts.iter().find(|(c, _)| *c == code).map(|(_, t)| *t).unwrap_or(code);
+    let mut out = template.to_string();
+    for (i, a) in args.iter().enumerate() {
+        out = out.replace(&format!("{{{i}}}"), a);
+    }
+    out
+}
+
+pub fn setReason(heard: &mut VoiceHeard, code: &str, args: Vec<String>) {
+    heard.reason = Some(reasonText(code, &args));
+    heard.reasonCode = Some(code.to_string());
+    heard.reasonArgs = args;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Reason {
+    pub code: &'static str,
+    pub args: Vec<String>
+}
+
+impl Reason {
+    pub fn new(code: &'static str) -> Reason {
+        Reason { code, args: Vec::new() }
+    }
+
+    pub fn with(code: &'static str, arg: impl ToString) -> Reason {
+        Reason { code, args: vec![arg.to_string()] }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,28 +292,28 @@ pub(crate) struct Outcome {
 }
 
 impl Outcome {
-    fn reject(&mut self, reason: String) {
+    fn reject(&mut self, reason: Reason) {
         self.command = None;
         self.heard.accepted = false;
-        self.heard.reason = Some(reason);
+        setReason(&mut self.heard, reason.code, reason.args);
     }
 }
 
-pub(crate) fn evaluate(words: &[Word], aliases: &[String], sensitivity: f32) -> Outcome {
+pub(crate) fn evaluate(words: &[Word], aliases: &[String], sensitivity: f32, lang: VoiceLang) -> Outcome {
     let text = words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
     let tokens: Vec<String> = words.iter().map(|w| normalizeWord(&w.text)).collect();
     let real: Vec<f32> = words.iter().filter(|w| !w.isUnk()).map(|w| w.conf).collect();
     let mean = if real.is_empty() { 0.0 } else { real.iter().sum::<f32>() / real.len() as f32 };
-    let mut heard = VoiceHeard { text, confidence: mean, accepted: false, command: None, reason: None };
+    let mut heard = VoiceHeard { text, confidence: mean, ..Default::default() };
     let raw: Vec<String> = words.iter().map(|w| w.text.clone()).collect();
     if real.is_empty() {
-        heard.reason = Some(if words.is_empty() { "nada reconhecido".into() } else { "fala não reconhecida".into() });
+        setReason(&mut heard, if words.is_empty() { "voice.reason.nothing" } else { "voice.reason.unrecognized" }, Vec::new());
         return Outcome { heard, command: None, wake: false, wakeSpan: None };
     }
     let aliasToks = aliasTokens(aliases);
     let Some((start, len)) = splitWake(&tokens, &aliasToks) else {
-        heard.reason = Some("sem palavra de ativação".into());
-        if let Some(cmd) = parseCommand(&raw, &[]) {
+        setReason(&mut heard, "voice.reason.noWake", Vec::new());
+        if let Some(cmd) = parseCommandIn(lang, &raw, &[]) {
             heard.command = Some(cmd.label());
         }
         return Outcome { heard, command: None, wake: false, wakeSpan: None };
@@ -275,14 +321,14 @@ pub(crate) fn evaluate(words: &[Word], aliases: &[String], sensitivity: f32) -> 
     let wakeSpan = Some((words[start].start, words[start + len - 1].end));
     let wakeConf = words[start..start + len].iter().map(|w| w.conf).fold(1.0f32, f32::min);
     heard.confidence = wakeConf;
-    let cmd = parseCommand(&raw, aliases);
+    let cmd = parseCommandIn(lang, &raw, aliases);
     heard.command = cmd.map(|c| c.label());
     if wakeConf < sensitivity {
-        heard.reason = Some(format!("confiança baixa na palavra de ativação ({wakeConf:.2} < {sensitivity:.2})"));
+        setReason(&mut heard, "voice.reason.lowWake", vec![format!("{wakeConf:.2}"), format!("{sensitivity:.2}")]);
         return Outcome { heard, command: None, wake: true, wakeSpan };
     }
     let Some(cmd) = cmd else {
-        heard.reason = Some("comando não reconhecido".into());
+        setReason(&mut heard, "voice.reason.unknownCommand", Vec::new());
         return Outcome { heard, command: None, wake: true, wakeSpan };
     };
     heard.accepted = true;
@@ -297,11 +343,19 @@ const beforeMinChars: usize = 2;
 const maxForeignWords: usize = 1;
 const homophoneConf: f32 = 0.9;
 const uncoveredConf: f32 = 0.9;
-const extraCommandForms: &[&str] = &["clipa", "clipar", "clipes", "clips", "salvar", "cortar", "pra", "agora", "tá", "mano", "rapaz", "cara", "velho", "véi", "galera", "irmão", "pô"];
-const midSentenceReason: &str = "palavra de ativação no meio da frase";
+const extraCommandFormsPt: &[&str] = &["clipa", "clipar", "clipes", "clips", "salvar", "cortar", "pra", "agora", "tá", "mano", "rapaz", "cara", "velho", "véi", "galera", "irmão", "pô"];
+const extraCommandFormsEn: &[&str] = &["clips", "clipping", "clipped", "saving", "saved", "now", "right", "real", "quick", "bro", "dude", "man", "guys", "yo", "okay", "ok", "hey", "please"];
+const midSentenceReason: &str = "voice.reason.midSentence";
 
-pub(crate) fn knownWords(aliases: &[String]) -> HashSet<String> {
-    let mut known: HashSet<String> = grammarVocabulary().iter().chain(extraCommandForms).map(|w| normalizeWord(w)).collect();
+fn extraCommandForms(lang: VoiceLang) -> &'static [&'static str] {
+    match lang {
+        VoiceLang::PtBr => extraCommandFormsPt,
+        VoiceLang::En => extraCommandFormsEn
+    }
+}
+
+pub(crate) fn knownWords(aliases: &[String], lang: VoiceLang) -> HashSet<String> {
+    let mut known: HashSet<String> = grammarVocabulary(lang).iter().chain(extraCommandForms(lang)).map(|w| normalizeWord(w)).collect();
     known.extend(aliasTokens(aliases).into_iter().flatten());
     known
 }
@@ -315,18 +369,18 @@ fn soundsLikeAlias(word: &str, aliasToks: &[Vec<String>]) -> bool {
     aliasToks.iter().filter_map(|a| a.first()).any(|first| first.chars().take(3).collect::<String>() == head)
 }
 
-pub(crate) fn freeVeto(free: &[Word], grammar: &[(f64, f64)], wakeStart: f64, wakeEnd: f64, known: &HashSet<String>, aliasToks: &[Vec<String>]) -> Option<String> {
+pub(crate) fn freeVeto(free: &[Word], grammar: &[(f64, f64)], wakeStart: f64, wakeEnd: f64, known: &HashSet<String>, aliasToks: &[Vec<String>]) -> Option<Reason> {
     let inWake = |w: &&Word| w.end > wakeStart + afterSlackSec && w.start < wakeEnd - afterSlackSec;
     if let Some(w) = free.iter().filter(inWake).find(|w| w.conf >= homophoneConf && soundsLikeAlias(&w.text, aliasToks)) {
-        return Some(format!("palavra parecida com a de ativação ({})", w.text));
+        return Some(Reason::with("voice.reason.soundAlike", &w.text));
     }
     let before: usize = free.iter().filter(|w| !w.isUnk() && w.end <= wakeStart + beforeSlackSec && w.conf >= beforeMinConf).map(|w| w.text.chars().count()).sum();
     if before >= beforeMinChars {
-        return Some(midSentenceReason.into());
+        return Some(Reason::new(midSentenceReason));
     }
     let foreign: Vec<&str> = free.iter().filter(|w| !w.isUnk() && w.start >= wakeEnd - afterSlackSec && !known.contains(&normalizeWord(&w.text))).map(|w| w.text.as_str()).collect();
     if foreign.len() > maxForeignWords {
-        return Some(format!("frase não parece um comando ({})", foreign.join(" ")));
+        return Some(Reason::with("voice.reason.notCommand", foreign.join(" ")));
     }
     let covered = |w: &Word| {
         let mid = (w.start + w.end) / 2.0;
@@ -334,7 +388,7 @@ pub(crate) fn freeVeto(free: &[Word], grammar: &[(f64, f64)], wakeStart: f64, wa
     };
     let after = free.iter().filter(|w| !w.isUnk() && w.start >= wakeEnd - afterSlackSec);
     if let Some(w) = after.filter(|w| w.conf >= uncoveredConf && !known.contains(&normalizeWord(&w.text))).find(|w| !covered(w)) {
-        return Some(format!("fala além do comando ({})", w.text));
+        return Some(Reason::with("voice.reason.beyondCommand", &w.text));
     }
     None
 }
@@ -350,6 +404,7 @@ pub(crate) struct Listener {
     aliasToks: Vec<Vec<String>>,
     known: HashSet<String>,
     sensitivity: f32,
+    lang: VoiceLang,
     words: Vec<Word>,
     audio: Vec<i16>,
     fed: u32,
@@ -367,11 +422,11 @@ pub(crate) struct Listener {
 }
 
 impl Listener {
-    pub fn new(model: &Arc<Model>, aliases: Vec<String>, sensitivity: f32) -> Result<Listener> {
-        let grammar = commandGrammar(model, &aliases);
+    pub fn new(model: &Arc<Model>, aliases: Vec<String>, sensitivity: f32, lang: VoiceLang) -> Result<Listener> {
+        let grammar = commandGrammar(model, &aliases, lang);
         let rec = Recognizer::newGrammar(model, sampleRate as f32, &grammar)?;
         let aliasToks = aliasTokens(&aliases);
-        let known = knownWords(&aliases);
+        let known = knownWords(&aliases, lang);
         Ok(Listener {
             model: model.clone(),
             rec,
@@ -380,6 +435,7 @@ impl Listener {
             aliasToks,
             known,
             sensitivity,
+            lang,
             words: Vec::with_capacity(32),
             audio: Vec::with_capacity(maxAudioSamples),
             fed: 0,
@@ -472,7 +528,7 @@ impl Listener {
                     self.free = Some(r);
                     self.freeSamples = 0;
                 }
-                Err(e) => log::warn!("voice: verificação de frase indisponível: {e:#}")
+                Err(e) => log::warn!("voice: phrase verification unavailable: {e:#}")
             }
         }
         let Some(free) = self.free.as_mut() else { return };
@@ -520,11 +576,11 @@ impl Listener {
         Some(words)
     }
 
-    fn verify(&mut self, wakeStart: f64, wakeEnd: f64) -> Option<String> {
+    fn verify(&mut self, wakeStart: f64, wakeEnd: f64) -> Option<Reason> {
         let words = self.freeWords()?;
         let grammar: Vec<(f64, f64)> = self.words.iter().filter(|w| !w.isUnk()).map(|w| (w.start - self.utterStart, w.end - self.utterStart)).collect();
         let veto = freeVeto(&words, &grammar, wakeStart, wakeEnd, &self.known, &self.aliasToks);
-        log::debug!("voice: verificação livre '{}' -> {:?}", words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), veto);
+        log::debug!("voice: free verification '{}' -> {:?}", words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" "), veto);
         veto
     }
 
@@ -548,11 +604,11 @@ impl Listener {
             self.words = all;
             joined = true;
         }
-        let mut out = evaluate(&self.words, &self.aliases, self.sensitivity);
+        let mut out = evaluate(&self.words, &self.aliases, self.sensitivity, self.lang);
         let span = if joined { Some((f64::NEG_INFINITY, f64::NEG_INFINITY)) } else { out.wakeSpan.map(|(a, b)| (a - self.utterStart, b - self.utterStart)) };
         let mut vetoed = false;
         if let Some((wakeStart, _)) = span.filter(|_| out.wake && !joined) && wakeStart - self.onset > lateWakeSec && wakeStart <= self.audioSeconds() {
-            out.reject(midSentenceReason.into());
+            out.reject(Reason::new(midSentenceReason));
             vetoed = true;
         }
         let wakeOnly = !vetoed && !joined && out.wake && out.command.is_none() && out.heard.confidence >= self.sensitivity && self.wakeOnly();
@@ -563,7 +619,7 @@ impl Listener {
         if wakeOnly && !vetoed {
             let wake: Vec<Word> = self.words.iter().filter(|w| !w.isUnk()).cloned().collect();
             self.armed = Some((wake, clock));
-            out.heard.reason = Some("palavra de ativação ouvida, aguardando comando".into());
+            setReason(&mut out.heard, "voice.reason.armed", Vec::new());
         }
         self.words.clear();
         self.audio.clear();
@@ -592,9 +648,19 @@ mod tests {
         Word::timed(text, conf, start, end)
     }
 
-    fn veto(free: &[Word], grammar: &[(f64, f64)], wake: (f64, f64)) -> Option<String> {
-        let aliases = vec!["jarbas".to_string()];
-        freeVeto(free, grammar, wake.0, wake.1, &knownWords(&aliases), &aliasTokens(&aliases))
+    fn vetoIn(lang: VoiceLang, alias: &str, free: &[Word], grammar: &[(f64, f64)], wake: (f64, f64)) -> Option<Reason> {
+        let aliases = vec![alias.to_string()];
+        freeVeto(free, grammar, wake.0, wake.1, &knownWords(&aliases, lang), &aliasTokens(&aliases))
+    }
+
+    fn veto(free: &[Word], grammar: &[(f64, f64)], wake: (f64, f64)) -> Option<Reason> {
+        vetoIn(VoiceLang::PtBr, "jarbas", free, grammar, wake)
+    }
+
+    fn vetoed(r: Option<Reason>, code: &str, arg: &str) {
+        let r = r.unwrap_or_else(|| panic!("expected {code}"));
+        assert_eq!(r.code, code, "{r:?}");
+        assert!(r.args.join(" ").contains(arg), "{r:?}");
     }
 
     #[test]
@@ -612,15 +678,15 @@ mod tests {
     fn freeVetoRejectsSentences() {
         let b06 = [w("já", 0.72, 0.30, 0.51), w("árvores", 0.76, 0.51, 1.05), w("grava", 0.86, 1.29, 1.86), w("e", 0.72, 1.86, 1.98), w("o", 0.99, 1.98, 2.07), w("meu", 1.0, 2.07, 2.31), w("nome", 1.0, 2.31, 2.70), w("no", 1.0, 2.70, 2.82), w("placar", 0.99, 2.82, 3.63)];
         let g06 = [(0.30, 1.05), (1.29, 1.86), (2.07, 2.31), (2.56, 2.90)];
-        assert!(veto(&b06, &g06, (0.30, 1.05)).unwrap().contains("meu nome no placar"));
+        vetoed(veto(&b06, &g06, (0.30, 1.05)), "voice.reason.notCommand", "meu nome no placar");
         let b01 = [w("o", 0.67, 0.60, 0.69), w("desejar", 0.37, 0.69, 1.08), w("vida", 0.44, 1.09, 1.29), w("do", 1.0, 1.32, 1.53), w("homem", 1.0, 1.53, 1.83), w("de", 1.0, 1.83, 2.01), w("ferro", 0.99, 2.01, 2.46)];
-        assert!(veto(&b01, &[(0.72, 1.29), (2.61, 3.09)], (0.72, 1.29)).unwrap().contains("homem"));
+        vetoed(veto(&b01, &[(0.72, 1.29), (2.61, 3.09)], (0.72, 1.29)), "voice.reason.notCommand", "homem");
         let d01 = [w("eu", 0.9, 0.30, 0.42), w("vi", 0.8, 0.42, 0.60), w("o", 0.9, 0.60, 0.66), w("árvores", 0.7, 0.70, 1.20), w("salva", 0.9, 1.30, 1.70)];
-        assert_eq!(veto(&d01, &[(0.70, 1.20), (1.30, 1.70)], (0.70, 1.20)).as_deref(), Some(midSentenceReason));
+        assert_eq!(veto(&d01, &[(0.70, 1.20), (1.30, 1.70)], (0.70, 1.20)), Some(Reason::new(midSentenceReason)));
         let click = [w("é", 0.8, 0.30, 0.36), w("árvores", 0.7, 0.40, 1.00), w("clipe", 0.9, 1.10, 1.50)];
         assert_eq!(veto(&click, &[(0.40, 1.00), (1.10, 1.50)], (0.40, 1.00)), None);
         let b03 = [w("vezes", 0.28, 1.08, 1.32), w("grava", 0.90, 1.35, 1.83), w("tudo", 1.0, 1.83, 2.34)];
-        assert!(veto(&b03, &[(0.72, 1.29), (1.35, 1.83)], (0.72, 1.29)).unwrap().contains("tudo"));
+        vetoed(veto(&b03, &[(0.72, 1.29), (1.35, 1.83)], (0.72, 1.29)), "voice.reason.beyondCommand", "tudo");
         let e01 = [w("jarbas", 1.0, 0.3, 1.1), w("me", 0.99, 1.4, 1.5), w("passa", 0.99, 1.5, 2.0), w("a", 0.8, 2.0, 2.1), w("munição", 1.0, 2.1, 2.8)];
         assert!(veto(&e01, &[(0.3, 1.1)], (0.3, 1.1)).is_some());
     }
@@ -628,9 +694,9 @@ mod tests {
     #[test]
     fn freeVetoRejectsSoundAlikes() {
         let c02 = [w("jardim", 0.99, 0.30, 0.99), w("trinta", 1.0, 1.29, 1.83), w("segundos", 1.0, 1.83, 2.79)];
-        assert!(veto(&c02, &[(0.33, 0.75), (1.29, 1.83), (1.83, 2.79)], (0.33, 0.75)).unwrap().contains("jardim"));
+        vetoed(veto(&c02, &[(0.33, 0.75), (1.29, 1.83), (1.83, 2.79)], (0.33, 0.75)), "voice.reason.soundAlike", "jardim");
         let c07 = [w("jarra", 0.96, 0.30, 0.87), w("grava", 0.92, 1.11, 1.62), w("isso", 1.0, 1.62, 2.10)];
-        assert!(veto(&c07, &[(0.30, 0.87), (1.11, 1.62), (1.62, 2.10)], (0.30, 0.87)).unwrap().contains("jarra"));
+        vetoed(veto(&c07, &[(0.30, 0.87), (1.11, 1.62), (1.62, 2.10)], (0.30, 0.87)), "voice.reason.soundAlike", "jarra");
         let lowConf = [w("jardim", 0.22, 0.30, 0.6), w("grava", 0.92, 1.11, 1.62)];
         assert_eq!(veto(&lowConf, &[(0.30, 0.6), (1.11, 1.62)], (0.30, 0.6)), None);
     }
@@ -642,6 +708,55 @@ mod tests {
         assert_eq!(veto(&n06, &[(0.3, 0.7), (0.8, 1.3), (1.3, 1.7), (1.7, 2.4)], (ninf, ninf)), None);
         let talk = [w("que", 1.0, 0.3, 0.5), w("já", 1.0, 0.5, 0.7), w("deu", 1.0, 0.7, 1.0)];
         assert!(veto(&talk, &[(0.3, 1.0)], (ninf, ninf)).is_some());
+    }
+
+    fn timedWords(text: &str, conf: f32) -> Vec<Word> {
+        text.split_whitespace().enumerate().map(|(i, t)| w(t, conf, 0.3 + i as f64 * 0.4, 0.65 + i as f64 * 0.4)).collect()
+    }
+
+    fn spans(words: &[Word]) -> Vec<(f64, f64)> {
+        words.iter().map(|x| (x.start, x.end)).collect()
+    }
+
+    #[test]
+    fn englishCommandsAndVetoes() {
+        let en = VoiceLang::En;
+        let aliases = vec!["jarvis".to_string()];
+        let cmd = timedWords("jarvis clip the last thirty seconds", 0.95);
+        let out = evaluate(&cmd, &aliases, 0.6, en);
+        assert!(out.heard.accepted && out.heard.reason.is_none(), "{:?}", out.heard);
+        assert_eq!(out.command, Some(VoiceCommand::Clip { seconds: 30 }));
+        assert_eq!(vetoIn(en, "jarvis", &cmd, &spans(&cmd), (cmd[0].start, cmd[0].end)), None);
+        let polite = timedWords("jarvis okay clip that please", 0.95);
+        assert_eq!(vetoIn(en, "jarvis", &polite, &spans(&polite[..1]), (polite[0].start, polite[0].end)), None);
+        let ammo = timedWords("jarvis i need ammo over here", 0.95);
+        vetoed(vetoIn(en, "jarvis", &ammo, &spans(&ammo[..1]), (ammo[0].start, ammo[0].end)), "voice.reason.notCommand", "need ammo over here");
+        let hey = timedWords("hey jarvis clip", 0.95);
+        assert_eq!(vetoIn(en, "jarvis", &hey, &spans(&hey[1..]), (hey[1].start, hey[1].end)), Some(Reason::new(midSentenceReason)));
+        let stray = timedWords("clip the last thirty seconds", 0.95);
+        let out = evaluate(&stray, &aliases, 0.6, en);
+        assert!(!out.heard.accepted && out.command.is_none());
+        assert_eq!(out.heard.reasonCode.as_deref(), Some("voice.reason.noWake"));
+        assert_eq!(out.heard.command.as_deref(), Some("clip:30"));
+        let pt = evaluate(&timedWords("jarvis clipe trinta segundos", 0.95), &aliases, 0.6, en);
+        assert_eq!(pt.heard.reasonCode.as_deref(), Some("voice.reason.unknownCommand"));
+    }
+
+    #[test]
+    fn reasonsCarryCodesAndEnglishText() {
+        let aliases = vec!["jarvis".to_string()];
+        let low = evaluate(&timedWords("jarvis clip", 0.4), &aliases, 0.6, VoiceLang::En);
+        assert_eq!(low.heard.reasonCode.as_deref(), Some("voice.reason.lowWake"));
+        assert_eq!(low.heard.reasonArgs, vec!["0.40".to_string(), "0.60".to_string()]);
+        assert_eq!(low.heard.reason.as_deref(), Some("low confidence in the wake word (0.40 < 0.60)"));
+        let none = evaluate(&[], &aliases, 0.6, VoiceLang::PtBr);
+        assert_eq!(none.heard.reason.as_deref(), Some("nothing recognized"));
+        assert_eq!(none.heard.reasonCode.as_deref(), Some("voice.reason.nothing"));
+        for (code, _) in reasonTexts {
+            assert!(code.starts_with("voice.reason."));
+            assert!(!reasonText(code, &["x".into(), "y".into()]).contains('{'), "{code}");
+        }
+        assert_eq!(reasonText("voice.reason.unknownThing", &[]), "voice.reason.unknownThing");
     }
 
     #[test]

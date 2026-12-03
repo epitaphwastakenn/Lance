@@ -6,7 +6,7 @@ namespace Lance.Models;
 public static class Ipc
 {
     public const string defaultPipeName = "lance-core";
-    public const int configVersion = 1;
+    public const int configVersion = 2;
     public const int sidecarVersion = 1;
     public static readonly string pipeName = resolvePipeName(Environment.GetEnvironmentVariable("LANCE_PIPE"));
 
@@ -38,6 +38,9 @@ public static class Methods
     public const string calibrateWakeWord = "calibrateWakeWord";
     public const string checkWords = "checkWords";
     public const string shutdown = "shutdown";
+    public const string getUpdate = "getUpdate";
+    public const string checkUpdates = "checkUpdates";
+    public const string installUpdate = "installUpdate";
 }
 
 public static class Events
@@ -52,6 +55,7 @@ public static class Events
     public const string error = "error";
     public const string shuttingDown = "shuttingDown";
     public const string coreExiting = "coreExiting";
+    public const string updateChanged = "updateChanged";
 }
 
 public sealed class Config
@@ -64,6 +68,7 @@ public sealed class Config
     public VoiceConfig voice { get; set; } = new();
     public OutputConfig output { get; set; } = new();
     public GeneralConfig general { get; set; } = new();
+    public UpdateConfig updates { get; set; } = new();
     [JsonExtensionData] public Dictionary<string, JsonElement>? extra { get; set; }
 
     public Config clone() => JsonSerializer.Deserialize<Config>(JsonSerializer.Serialize(this, Json.options), Json.options)!;
@@ -124,9 +129,9 @@ public sealed class TrackConfig
 
     public static List<TrackConfig> defaults() =>
     [
-        new() { id = "geral", name = "Jogo e sistema", sources = [new OtherAppsSource { gain = 1.0f }] },
+        new() { id = "geral", name = Services.Loc.t("tracks.default.game"), sources = [new OtherAppsSource { gain = 1.0f }] },
         new() { id = "chat", name = "Discord", sources = [new AppSource { exeName = "Discord.exe", displayName = "Discord", gain = 1.0f }] },
-        new() { id = "mic", name = "Microfone", sources = [new MicrophoneSource { gain = 1.0f }] }
+        new() { id = "mic", name = Services.Loc.t("tracks.default.mic"), sources = [new MicrophoneSource { gain = 1.0f }] }
     ];
 }
 
@@ -203,12 +208,13 @@ public sealed class ToggleBufferAction : HotkeyAction
 public sealed class VoiceConfig
 {
     public bool enabled { get; set; } = true;
-    public List<WakeWord> wakeWords { get; set; } = [new WakeWord { word = "Jarvis", aliases = ["jarbas"] }];
+    public List<WakeWord> wakeWords { get; set; } = [new WakeWord { word = "Jarvis", aliases = ["jarbas"], aliasesEn = ["jarvis"] }];
     public string? micDeviceId { get; set; }
     public float sensitivity { get; set; } = 0.6f;
     public int defaultClipSeconds { get; set; } = 60;
     public int cooldownMs { get; set; } = 3000;
     public bool confirmationSound { get; set; } = true;
+    public string language { get; set; } = "";
     [JsonExtensionData] public Dictionary<string, JsonElement>? extra { get; set; }
 }
 
@@ -216,6 +222,9 @@ public sealed class WakeWord
 {
     public string word { get; set; } = "";
     public List<string> aliases { get; set; } = new();
+    public List<string> aliasesEn { get; set; } = new();
+
+    public List<string> aliasesFor(string? language) => Services.Loc.normalize(language) == Services.Loc.english ? aliasesEn : aliases;
 }
 
 public sealed class OutputConfig
@@ -230,8 +239,46 @@ public sealed class GeneralConfig
     public bool startWithWindows { get; set; }
     public bool playSounds { get; set; } = true;
     public float soundVolume { get; set; } = 0.6f;
-    public string language { get; set; } = "pt-BR";
+    public string language { get; set; } = "en";
     [JsonExtensionData] public Dictionary<string, JsonElement>? extra { get; set; }
+}
+
+public sealed class UpdateConfig
+{
+    public bool check { get; set; } = true;
+    public bool auto { get; set; } = true;
+    public string skipVersion { get; set; } = "";
+    [JsonExtensionData] public Dictionary<string, JsonElement>? extra { get; set; }
+}
+
+public enum UpdateState { Idle, Disabled, Checking, Available, Downloading, Ready, Installing, Failed }
+
+public sealed class UpdateInfo
+{
+    public UpdateState state { get; set; }
+    public string current { get; set; } = "";
+    public string latest { get; set; } = "";
+    public string notes { get; set; } = "";
+    public string publishedAt { get; set; } = "";
+    public string pageUrl { get; set; } = "";
+    public long downloaded { get; set; }
+    public long total { get; set; }
+    public string lastCheck { get; set; } = "";
+    public string mode { get; set; } = "";
+    public string blockedBy { get; set; } = "";
+    public string errorCode { get; set; } = "";
+    public string error { get; set; } = "";
+    public int attempts { get; set; }
+    public bool canInstall { get; set; }
+    public string justUpdatedFrom { get; set; } = "";
+
+    public UpdateInfo clone() => (UpdateInfo)MemberwiseClone();
+}
+
+public sealed class InstallAccepted
+{
+    public bool accepted { get; set; }
+    public UpdateState state { get; set; }
 }
 
 public sealed class ClipParams
@@ -255,6 +302,7 @@ public sealed class CalibrateParams
 {
     public string word { get; set; } = "";
     public int samples { get; set; }
+    public string language { get; set; } = "";
 }
 
 public sealed class CheckWordsParams
@@ -273,6 +321,7 @@ public sealed class CalibrationResult
     public string word { get; set; } = "";
     public List<string> aliases { get; set; } = new();
     public List<string> heard { get; set; } = new();
+    public string language { get; set; } = "";
 }
 
 public sealed class CalibrationProgress
@@ -311,6 +360,8 @@ public sealed class Status
     public double memoryMb { get; set; }
     public List<TrackStatus> audioTracks { get; set; } = new();
     public string? lastError { get; set; }
+    public string? lastErrorCode { get; set; }
+    public List<string> lastErrorArgs { get; set; } = new();
 }
 
 public sealed class TrackStatus
@@ -386,11 +437,15 @@ public sealed class VoiceHeard
     public bool accepted { get; set; }
     public string? command { get; set; }
     public string? reason { get; set; }
+    public string? reasonCode { get; set; }
+    public List<string> reasonArgs { get; set; } = new();
 }
 
 public sealed class ErrorEvent
 {
     public string message { get; set; } = "";
+    public string? code { get; set; }
+    public List<string> args { get; set; } = new();
 }
 
 public sealed class ClipMeta

@@ -1,8 +1,8 @@
 use crate::audio::{Mic, defaultCaptureId, deviceActive};
 use crate::calib::{SampleHeard, freeAlternatives};
-use crate::detect::{Listener, SegEvent, Segmenter, frameLen};
+use crate::detect::{Listener, SegEvent, Segmenter, frameLen, setReason};
 use crate::vosk::{Model, Recognizer};
-use crate::{CommandSink, HeardSink};
+use crate::{CalibrationError, CommandSink, HeardSink};
 use crossbeam_channel::{Receiver, Sender};
 use parking_lot::{Condvar, Mutex};
 use lance_ipc::VoiceState;
@@ -111,7 +111,7 @@ pub(crate) fn stateFromCode(c: u8) -> VoiceState {
 
 pub(crate) enum CalMsg {
     Sample(SampleHeard),
-    Failed(String)
+    Failed(CalibrationError)
 }
 
 pub(crate) struct CalJob {
@@ -166,7 +166,7 @@ impl Worker {
             if mic.is_none() && now >= nextOpen {
                 match (self.opener)(self.micId.as_deref()) {
                     Ok(m) => {
-                        log::info!("voice: microfone aberto ({}), conversão {}", m.id(), if m.isDirect() { "pelo Windows" } else { "própria" });
+                        log::info!("voice: microphone opened ({}), conversion {}", m.id(), if m.isDirect() { "by Windows" } else { "own" });
                         mic = Some(m);
                         loggedFailure = false;
                         lastDefaultCheck = now;
@@ -174,7 +174,7 @@ impl Worker {
                     }
                     Err(e) => {
                         if !loggedFailure {
-                            log::warn!("voice: microfone indisponível: {e:#}");
+                            log::warn!("voice: microphone unavailable: {e:#}");
                             loggedFailure = true;
                         }
                         nextOpen = Instant::now() + reopenDelay;
@@ -195,7 +195,7 @@ impl Worker {
                     self.listener.discard();
                     self.shared.setState(VoiceState::Listening);
                 } else if since.elapsed() >= self.micWait || self.shared.stop.load(Ordering::Relaxed) {
-                    let _ = job.reply.send(CalMsg::Failed("Microfone indisponível.".into()));
+                    let _ = job.reply.send(CalMsg::Failed(CalibrationError::NoMic));
                 } else {
                     waiting = Some((job, since));
                 }
@@ -203,7 +203,7 @@ impl Worker {
             if mic.is_some() && now.duration_since(lastDefaultCheck) >= defaultCheckEvery {
                 lastDefaultCheck = now;
                 if self.shouldReopen(mic.as_ref().map(|m| m.id()).unwrap_or_default()) {
-                    log::info!("voice: dispositivo de microfone mudou, reabrindo");
+                    log::info!("voice: microphone device changed, reopening");
                     mic = None;
                     nextOpen = now;
                     pending.clear();
@@ -214,7 +214,7 @@ impl Worker {
             }
             if let Some(m) = mic.as_mut() {
                 if let Err(e) = m.read(&mut pending) {
-                    log::warn!("voice: erro na captura do microfone: {e:#}");
+                    log::warn!("voice: microphone capture error: {e:#}");
                     mic = None;
                     nextOpen = now + Duration::from_millis(500);
                     pending.clear();
@@ -226,7 +226,7 @@ impl Worker {
             self.processPending(&mut seg, &mut pending, &mut cal, &mut lastAccepted);
             if let Some(c) = cal.as_ref() {
                 if c.since.elapsed() >= calibrationTimeout {
-                    let _ = c.reply.send(CalMsg::Failed("Tempo esgotado esperando a palavra.".into()));
+                    let _ = c.reply.send(CalMsg::Failed(CalibrationError::Timeout));
                     cal = None;
                     seg.reset();
                 }
@@ -272,7 +272,7 @@ impl Worker {
         match newCalState(&self.model, job.samples, job.reply.clone()) {
             Ok(c) => Some(c),
             Err(e) => {
-                let _ = job.reply.send(CalMsg::Failed(format!("{e:#}")));
+                let _ = job.reply.send(CalMsg::Failed(CalibrationError::Other(format!("{e:#}"))));
                 None
             }
         }
@@ -351,7 +351,7 @@ impl Worker {
                 if testMode {
                     if out.heard.accepted {
                         out.heard.accepted = false;
-                        out.heard.reason = Some("modo de teste".into());
+                        setReason(&mut out.heard, "voice.reason.testMode", Vec::new());
                     }
                     (self.onHeard)(out.heard);
                     return;
@@ -365,13 +365,13 @@ impl Worker {
                 if let Some(t) = lastAccepted {
                     if t.elapsed() < self.cooldown {
                         out.heard.accepted = false;
-                        out.heard.reason = Some("aguardando intervalo entre comandos".into());
+                        setReason(&mut out.heard, "voice.reason.cooldown", Vec::new());
                         (self.onHeard)(out.heard);
                         return;
                     }
                 }
                 *lastAccepted = Some(Instant::now());
-                log::info!("voice: comando aceito '{}' -> {}", out.heard.text, cmd.label());
+                log::info!("voice: command accepted '{}' -> {}", out.heard.text, cmd.label());
                 (self.onHeard)(out.heard);
                 (self.onCommand)(cmd);
             }
@@ -397,8 +397,8 @@ mod tests {
         let out = PathBuf::from(std::env::var("LANCE_OUT").unwrap());
         let model = Model::load(&root.join("third_party/vosk"), &root.join("third_party/vosk-model")).unwrap();
         let config = lance_ipc::VoiceConfig::default();
-        let aliases = resolveAliases(&model, &config);
-        let listener = Listener::new(&model, aliases, config.sensitivity).unwrap();
+        let aliases = resolveAliases(&model, &config, crate::VoiceLang::PtBr);
+        let listener = Listener::new(&model, aliases, config.sensitivity, crate::VoiceLang::PtBr).unwrap();
         let commands: Arc<Mutex<Vec<crate::VoiceCommand>>> = Arc::new(Mutex::new(Vec::new()));
         let heard: Arc<Mutex<Vec<lance_ipc::VoiceHeard>>> = Arc::new(Mutex::new(Vec::new()));
         let (c2, h2) = (commands.clone(), heard.clone());
@@ -452,7 +452,7 @@ mod tests {
         println!("test mode: {h:?}");
         assert_eq!(commands.lock().len(), 3);
         assert_eq!(h.len(), 2);
-        assert!(!h[0].accepted && h[0].command.as_deref() == Some("clip:300") && h[0].reason.as_deref() == Some("modo de teste"));
-        assert_eq!(h[1].reason.as_deref(), Some("sem palavra de ativação"));
+        assert!(!h[0].accepted && h[0].command.as_deref() == Some("clip:300") && h[0].reasonCode.as_deref() == Some("voice.reason.testMode"));
+        assert_eq!(h[1].reasonCode.as_deref(), Some("voice.reason.noWake"));
     }
 }

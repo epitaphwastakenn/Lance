@@ -1,7 +1,9 @@
-﻿Lance — guia rápido
+﻿English: README.txt
+
+Lance — guia rápido
 ===================
 
-O Lance grava clipes e gravações da tela com o encoder da placa NVIDIA (NVENC). Ele fica o tempo todo guardando os últimos minutos (o buffer de replay) e salva um clipe quando você aperta um atalho, clica na bandeja ou fala "Jarvis, clipa...".
+O Lance grava clipes e gravações da tela com o encoder da placa NVIDIA (NVENC). Ele fica o tempo todo guardando os últimos minutos (o buffer de replay) e salva um clipe quando você aperta um atalho, clica na bandeja ou fala "Jarvis, clipa isso".
 
 Requisitos
 ----------
@@ -17,13 +19,24 @@ Primeiro uso
 2. No fim, o Lance abre e inicia o motor, que fica no ícone da bandeja (perto do relógio).
 3. Em Configurações > Vídeo, confira o monitor. O padrão é o monitor principal do Windows; escolha o monitor do jogo se ele não for o principal. O Lance grava só o monitor escolhido.
 4. Em Configurações > Áudio e faixas, confira as faixas (veja abaixo).
-5. Iniciar com o Windows: o instalador já liga (dá para mudar em Configurações > Geral > Inicialização). Ele inicia escondido na bandeja.
+5. Iniciar com o Windows: o instalador já liga (dá para mudar em Configurações > Geral). Ele inicia escondido na bandeja.
 
-Para atualizar, rode o Lance-Setup.exe da versão nova: ele fecha o Lance, troca os arquivos e mantém configurações e clipes.
+Idioma: o app vem em inglês. Para usar em português, escolha Português (Brasil) em Settings (Configurações); a janela, o menu da bandeja e as mensagens mudam na hora.
 
 Versão portátil (sem instalar): coloque a pasta Lance onde quiser (por exemplo, C:\Programas\Lance) e abra o Lance.exe.
 
-Fechar a janela não para a gravação: o motor continua na bandeja. Para desligar tudo, clique com o botão direito no ícone da bandeja > Sair.
+Fechar a janela: na primeira vez, o Lance pergunta se deve continuar na bandeja (atalhos, voz e buffer seguem funcionando) ou sair de tudo, e pode lembrar a resposta. Dá para mudar depois em Configurações > Geral. Para desligar tudo a qualquer momento: botão direito no ícone da bandeja > Sair.
+
+Atualizações
+------------
+O Lance se atualiza pela página de versões do GitHub (github.com/epitaphwastakenn/Lance/releases):
+- Ele confere algumas vezes por dia e baixa a versão nova em segundo plano. O download é conferido com o SHA-256 publicado junto com a versão.
+- A atualização é instalada na próxima vez que o Lance iniciar, antes de começar a gravar, ou na hora quando você clica em "Atualizar agora" (menu da bandeja, aviso de atualização na janela ou Novidades).
+- Ela nunca é instalada enquanto você grava, salva um clipe ou testa a voz.
+- Configurações, clipes, gravações e atalhos são mantidos. A versão portátil é atualizada na própria pasta.
+- Configurações > Geral > Atualizações: desligue a verificação ou o download automático, verifique agora ou pule uma versão.
+- Novidades (embaixo, na barra lateral) mostra o que mudou em cada versão.
+O Lance 0.1.x não tem atualização automática: instale a 1.0.0 uma vez pelo Lance-Setup.exe.
 
 Atalhos padrão
 --------------
@@ -34,9 +47,9 @@ Atalhos padrão
 
 Comandos de voz
 ---------------
-A voz vem ligada. A palavra de ativação é "Jarvis" (ele também aceita "jarbas", que é como o modelo costuma ouvir).
+A voz vem ligada. A palavra de ativação é "Jarvis" (em português ele também aceita "jarbas", que é como o modelo costuma ouvir). O idioma da voz segue o idioma do app; para falar em português com o app em inglês, escolha Português em Configurações > Voz.
 
-Exemplos que funcionam:
+Exemplos em português:
 - "Jarvis, clipa os últimos 2 minutos"
 - "Jarvis, grava os últimos trinta segundos"
 - "Jarvis, salva os últimos 30 segundos"
@@ -46,9 +59,11 @@ Exemplos que funcionam:
 
 Verbos aceitos: clipa, clipe, grava, salva, corta; começa/inicia a gravar; para/encerra/termina a gravação.
 
+Em inglês: "Jarvis, clip the last 2 minutes", "Jarvis, clip that", "Jarvis, start recording" (mais exemplos no README.txt).
+
 Em Configurações > Voz:
 - Teste de reconhecimento: mostra o que ele entendeu, sem salvar nenhum clipe.
-- Calibrar: você fala a palavra algumas vezes e ele aprende como o modelo ouve a sua voz.
+- Calibrar: você fala a palavra algumas vezes e ele aprende como o modelo ouve a sua voz. A calibração é guardada por idioma.
 - Palavra de ativação: dá para adicionar outras (inclusive com duas palavras, tipo "ei jarvis"). Calibre cada palavra nova.
 - Se ele clipar sozinho quando você não pediu, calibre a palavra. Se continuar, feche o Lance e aumente "sensitivity" (padrão 0.6, por exemplo para 0.7) na seção "voice" do arquivo %APPDATA%\Lance\config.json. Baixar esse valor faz ele te ouvir mais fácil, mas aumenta os clipes falsos.
 - Microfone: se o microfone escolhido estiver desconectado, ele usa o microfone padrão do Windows.
@@ -70,7 +85,7 @@ Vídeo (padrões)
 
 Clipes, editor e exportação
 ---------------------------
-- Clipes: Vídeos\Lance (arquivo .mkv mais um .lance.json com os ajustes). Gravações: Vídeos\Lance\Gravacoes. Exportações: Vídeos\Lance\Exportados.
+- Clipes: Vídeos\Lance (arquivo .mkv mais um .lance.json com os ajustes). Gravações: Vídeos\Lance\Recordings. Exportações: Vídeos\Lance\Exports. Quem já usava o Lance continua com as pastas Gravacoes e Exportados.
 - Na aba Clipes você vê, renomeia, apaga (vai para a Lixeira) e abre no editor.
 - No Editor: corta início e fim, ajusta volume/mudo/solo de cada faixa e pode normalizar a mixagem para −14 LUFS.
 - Exportar junta as faixas numa só:
@@ -78,6 +93,10 @@ Clipes, editor e exportação
   - Alta qualidade: MP4 HEVC.
   - Discord 10 MB: cabe no limite do Discord (reduz a resolução se precisar).
   - Original: MKV com todas as faixas separadas, sem perder qualidade.
+
+Aparência
+---------
+Configurações > Aparência: fundo da janela Sólido, Mica ou Acrílico (vidro) no Windows 11. Mica e Acrílico ficam sólidos enquanto a janela não está em foco; é assim que o Windows desenha.
 
 Desempenho (números honestos)
 -----------------------------
@@ -92,13 +111,13 @@ O Lance não injeta nada em jogo, não instala hooks de teclado/mouse (os atalho
 
 Bandeja
 -------
-Abrir Lance, Clipar agora (2 min), Iniciar/Parar gravação, Voz ligada/desligada, Pausar/Retomar buffer, Sair. Passe o mouse no ícone para ver o estado.
+Abrir Lance, Clipar agora (2 min), Iniciar/Parar gravação, Voz ligada/desligada, Pausar/Retomar buffer, Atualizar (quando houver versão nova), Sair. Passe o mouse no ícone para ver o estado.
 
 Onde ficam as coisas
 --------------------
-- Pasta do programa (%LOCALAPPDATA%\Programs\Lance, ou a pasta portátil): os programas, FFmpeg, Vosk, modelo de voz e licenças.
+- Pasta do programa (%LOCALAPPDATA%\Programs\Lance, ou a pasta portátil): os programas, FFmpeg, Vosk, os modelos de voz (models\vosk-pt e models\vosk-en) e licenças.
 - %APPDATA%\Lance: configurações (config.json; se corromper, há um .bak).
-- %LOCALAPPDATA%\Lance: buffer (contém o que estava na tela e no microfone), logs, miniaturas e cache.
+- %LOCALAPPDATA%\Lance: buffer (contém o que estava na tela e no microfone), logs, miniaturas, cache e atualizações baixadas (pasta updates).
 - Logs: %LOCALAPPDATA%\Lance\logs (core.log e ui.log). Configurações > Geral > "Abrir registros".
 
 Problemas comuns
@@ -110,14 +129,15 @@ Problemas comuns
 - Ao escolher um atalho novo que já está em uso pelo próprio Lance, ele pode disparar a ação em vez de registrar. Use outra combinação ou desligue o atalho antigo antes.
 - "Modelo de voz não encontrado": a pasta models foi apagada; rode o Lance-Setup.exe de novo (na versão portátil, copie a pasta do Lance de novo).
 - Clipe disparando sozinho por voz: calibre a palavra em Configurações > Voz (veja "Comandos de voz").
+- Atualização falhando sempre: Configurações > Geral > Atualizações mostra o erro e "Tentar de novo"; ou baixe o Lance-Setup.exe na página de versões e rode.
 - Ao sair, o Lance espera os clipes pendentes terminarem de salvar.
 
 Como remover
 ------------
-Configurações do Windows > Aplicativos > Aplicativos instalados > Lance > Desinstalar (ou Painel de Controle > Programas). O desinstalador fecha o Lance, tira os atalhos e a inicialização com o Windows e apaga o programa, o buffer, os logs e o cache. Configurações e clipes só são apagados se você marcar (os clipes não vão para a Lixeira).
+Configurações do Windows > Aplicativos > Aplicativos instalados > Lance > Desinstalar (ou Painel de Controle > Programas). O desinstalador fecha o Lance, tira os atalhos e a inicialização com o Windows e apaga o programa, o buffer, os logs, o cache e as atualizações baixadas. Configurações e clipes só são apagados se você marcar (os clipes não vão para a Lixeira).
 
-Versão portátil: Bandeja > Sair, dois cliques em Desinstalar.cmd (tira a inicialização com o Windows e apaga buffer, logs e cache; pergunta antes de apagar configurações e clipes) e depois apague a pasta do Lance.
+Versão portátil: Bandeja > Sair, dois cliques em Uninstall.cmd (tira a inicialização com o Windows e apaga buffer, logs e cache; pergunta antes de apagar configurações e clipes) e depois apague a pasta do Lance.
 
 Licenças
 --------
-A pasta licenses tem as licenças de todos os componentes (FFmpeg LGPL, Vosk e modelo de voz, NVIDIA Video Codec SDK headers, WPF-UI, NAudio) e onde achar o código-fonte do FFmpeg.
+A pasta licenses tem as licenças de todos os componentes (FFmpeg LGPL, Vosk e modelos de voz, NVIDIA Video Codec SDK headers, WPF-UI, NAudio) e onde achar o código-fonte do FFmpeg.

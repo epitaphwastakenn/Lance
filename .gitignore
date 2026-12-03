@@ -17,6 +17,7 @@ installer/**/obj/
 /third_party/ffmpeg/
 /third_party/vosk/
 /third_party/vosk-model/
+/third_party/vosk-model-en/
 /third_party/nv-codec-headers/
 
 # internal development logs

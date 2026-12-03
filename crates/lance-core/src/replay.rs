@@ -1,3 +1,4 @@
+use crate::i18n::Msg;
 use anyhow::{Context, Result, anyhow, bail};
 use lance_ipc::BufferStorage;
 use std::collections::VecDeque;
@@ -98,7 +99,7 @@ enum Job {
 
 #[derive(Default)]
 struct IoHealth {
-    lastError: Mutex<Option<String>>,
+    lastError: Mutex<Option<Msg>>,
     hasError: AtomicBool,
     faultBudget: AtomicU64,
 }
@@ -125,7 +126,7 @@ fn writerThread(jobs: Receiver<Job>, pool: Sender<Vec<u8>>, inFlight: Arc<Atomic
             log::error!("buffer: {message}");
             *lastLog = Some((message.clone(), Instant::now()));
         }
-        *health.lastError.lock() = Some(format!("O buffer de replay não está conseguindo gravar no disco ({message})"));
+        *health.lastError.lock() = Some(Msg::new("buffer.diskWriteFailing").arg(&message));
         health.hasError.store(true, Ordering::Release);
         let _g = signal.lock.lock();
         signal.cv.notify_all();
@@ -141,8 +142,8 @@ fn writerThread(jobs: Receiver<Job>, pool: Sender<Vec<u8>>, inFlight: Arc<Atomic
                             Ok(file) => *f = Some(file),
                             Err(e) => {
                                 drop(f);
-                                let what = if isDiskFull(&e) { format!("disco cheio: {e}") } else { e.to_string() };
-                                fail(&chunk, format!("não foi possível criar {}: {what}", chunk.path.display()), &mut lastLog);
+                                let what = if isDiskFull(&e) { format!("disk full: {e}") } else { e.to_string() };
+                                fail(&chunk, format!("couldn't create {}: {what}", chunk.path.display()), &mut lastLog);
                                 inFlight.fetch_sub(len, Ordering::AcqRel);
                                 continue;
                             }
@@ -170,8 +171,8 @@ fn writerThread(jobs: Receiver<Job>, pool: Sender<Vec<u8>>, inFlight: Arc<Atomic
                             signal.cv.notify_all();
                         }
                         Err(e) => {
-                            let what = if isDiskFull(&e) { format!("disco cheio: {e}") } else { e.to_string() };
-                            fail(&chunk, format!("falha gravando {}: {what}", chunk.path.display()), &mut lastLog);
+                            let what = if isDiskFull(&e) { format!("disk full: {e}") } else { e.to_string() };
+                            fail(&chunk, format!("failed writing {}: {what}", chunk.path.display()), &mut lastLog);
                         }
                     }
                 }
@@ -248,10 +249,10 @@ fn waitFlushed(shared: &DiskShared, signal: &FlushSignal, end: u64) -> Result<()
             return Ok(());
         }
         if shared.failed.load(Ordering::Acquire) {
-            bail!("falha de escrita no bloco {}", shared.path.display());
+            bail!("write failure in chunk {}", shared.path.display());
         }
         if signal.cv.wait_until(&mut g, deadline).timed_out() && shared.flushed.load(Ordering::Acquire) < end {
-            bail!("o disco não gravou o buffer a tempo ({})", shared.path.display());
+            bail!("the disk didn't write the buffer in time ({})", shared.path.display());
         }
     }
 }
@@ -470,8 +471,8 @@ impl<S: Clone> BufferView<S> {
     }
 
     pub fn snapshotPlan(&self, fromHns: i64, toHns: i64) -> Result<SnapshotPlan<S>> {
-        let (id, tracks) = self.epochs.last().ok_or_else(|| anyhow!("O buffer está vazio"))?;
-        self.planRange(*id, tracks, self.epochRange(*id), fromHns, toHns, false).map(|(p, _)| p).ok_or_else(|| anyhow!("O buffer ainda não tem vídeo"))
+        let (id, tracks) = self.epochs.last().ok_or_else(|| anyhow!(Msg::new("buffer.empty")))?;
+        self.planRange(*id, tracks, self.epochRange(*id), fromHns, toHns, false).map(|(p, _)| p).ok_or_else(|| anyhow!(Msg::new("clip.noVideo")))
     }
 
     pub fn snapshotPlans(&self, fromHns: i64, toHns: i64, strictStart: bool) -> Result<Vec<SnapshotPlan<S>>> {
@@ -493,7 +494,7 @@ impl<S: Clone> BufferView<S> {
             }
         }
         if plans.is_empty() {
-            bail!("O buffer ainda não tem vídeo");
+            bail!(Msg::new("clip.noVideo"));
         }
         plans.reverse();
         Ok(plans)
@@ -521,11 +522,11 @@ impl<S: Clone + Send> ReplayBuffer<S> {
 
     pub fn withChunkBytes(dir: Option<PathBuf>, storage: BufferStorage, keepHns: i64, chunkBytes: usize) -> Result<Self> {
         if chunkBytes == 0 || chunkBytes > u32::MAX as usize {
-            bail!("tamanho de bloco inválido: {chunkBytes}");
+            bail!("invalid chunk size: {chunkBytes}");
         }
         if storage == BufferStorage::Disk {
-            let d = dir.as_ref().ok_or_else(|| anyhow!("buffer em disco precisa de uma pasta"))?;
-            std::fs::create_dir_all(d).with_context(|| format!("criando {}", d.display()))?;
+            let d = dir.as_ref().ok_or_else(|| anyhow!("a disk buffer needs a folder"))?;
+            std::fs::create_dir_all(d).with_context(|| format!("creating {}", d.display()))?;
             let removed = cleanupLeftovers(d);
             if removed > 0 {
                 log::info!("{removed} bloco(s) antigo(s) do buffer apagado(s) em {}", d.display());
@@ -581,8 +582,8 @@ impl<S: Clone + Send> ReplayBuffer<S> {
         let seq = self.nextSeq;
         let data = match self.storage {
             BufferStorage::Disk => {
-                let dir = self.dir.as_ref().ok_or_else(|| anyhow!("buffer em disco sem pasta"))?;
-                let io = self.io.as_ref().ok_or_else(|| anyhow!("buffer em disco sem gravador"))?;
+                let dir = self.dir.as_ref().ok_or_else(|| anyhow!("disk buffer without a folder"))?;
+                let io = self.io.as_ref().ok_or_else(|| anyhow!("disk buffer without a writer"))?;
                 let path = dir.join(format!("{}{seq:06}{chunkSuffix}", self.namePrefix));
                 let shared = Arc::new(DiskShared { path, flushed: AtomicU64::new(0), failed: AtomicBool::new(false), dead: AtomicBool::new(false), file: Mutex::new(None) });
                 ChunkData::Disk { shared, jobs: io.jobs.clone(), signal: io.signal.clone() }
@@ -590,7 +591,7 @@ impl<S: Clone + Send> ReplayBuffer<S> {
             BufferStorage::Memory => {
                 let ptr = unsafe { VirtualAlloc(None, capacity, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) } as *mut u8;
                 if ptr.is_null() {
-                    bail!("sem memória para um bloco de {} MiB do buffer", capacity / (1024 * 1024));
+                    bail!("out of memory for a {} MiB buffer chunk", capacity / (1024 * 1024));
                 }
                 ChunkData::Memory { ptr, capacity }
             }
@@ -601,9 +602,9 @@ impl<S: Clone + Send> ReplayBuffer<S> {
     }
 
     pub fn push(&mut self, stream: u16, ptsHns: i64, durationHns: i64, keyframe: bool, data: &[u8]) -> Result<()> {
-        let epoch = self.currentEpoch().ok_or_else(|| anyhow!("buffer sem época: chame startEpoch antes de push"))?;
+        let epoch = self.currentEpoch().ok_or_else(|| anyhow!("buffer without an epoch: call startEpoch before push"))?;
         if data.len() > u32::MAX as usize {
-            bail!("pacote grande demais: {} bytes", data.len());
+            bail!("packet too large: {} bytes", data.len());
         }
         if stream == 0 {
             if keyframe {
@@ -650,7 +651,7 @@ impl<S: Clone + Send> ReplayBuffer<S> {
                 v.clear();
                 v.extend_from_slice(data);
                 io.inFlight.fetch_add(data.len() as u64, Ordering::AcqRel);
-                jobs.send(Job::Write { chunk: shared.clone(), offset: offset as u64, data: v }).map_err(|_| anyhow!("gravador do buffer parado"))?;
+                jobs.send(Job::Write { chunk: shared.clone(), offset: offset as u64, data: v }).map_err(|_| anyhow!("buffer writer stopped"))?;
             }
             ChunkData::Memory { ptr, .. } => unsafe {
                 std::ptr::copy_nonoverlapping(data.as_ptr(), ptr.add(offset), data.len());
@@ -762,15 +763,15 @@ impl<S: Clone + Send> ReplayBuffer<S> {
         self.io.as_ref().map(|io| io.inFlight.load(Ordering::Acquire)).unwrap_or(0)
     }
 
-    pub fn lastWriteError(&self) -> Option<String> {
+    pub fn lastWriteError(&self) -> Option<Msg> {
         self.io.as_ref().filter(|io| io.health.hasError.load(Ordering::Acquire)).and_then(|io| io.health.lastError.lock().clone())
     }
 
-    pub fn health(&self) -> Option<String> {
+    pub fn health(&self) -> Option<Msg> {
         if let Some(e) = self.lastWriteError() {
             return Some(e);
         }
-        self.lastDropAt.filter(|t| t.elapsed() < healthWindow).map(|_| "Disco lento: o buffer de replay descartou quadros nos últimos segundos".to_string())
+        self.lastDropAt.filter(|t| t.elapsed() < healthWindow).map(|_| Msg::new("buffer.slowDisk"))
     }
 
     #[cfg(test)]
@@ -813,7 +814,7 @@ impl<S: Clone + Send> ReplayBuffer<S> {
 
     pub fn view(&self) -> Result<BufferView<S>> {
         if self.epochs.is_empty() {
-            bail!("O buffer está vazio");
+            bail!(Msg::new("buffer.empty"));
         }
         let epochs = self.epochs.iter().map(|e| (e.id, e.tracks.clone())).collect();
         let chunks = self.chunks.iter().map(|slot| slot.chunk.clone()).collect();
@@ -906,13 +907,13 @@ impl<S> PlanReader<'_, S> {
     }
 
     fn read(&mut self, e: &Entry, buf: &mut Vec<u8>) -> Result<()> {
-        let chunk = self.plan.chunks.get(e.chunkSeq.wrapping_sub(self.plan.baseSeq) as usize).filter(|c| c.seq == e.chunkSeq).ok_or_else(|| anyhow!("bloco {} ausente", e.chunkSeq))?;
+        let chunk = self.plan.chunks.get(e.chunkSeq.wrapping_sub(self.plan.baseSeq) as usize).filter(|c| c.seq == e.chunkSeq).ok_or_else(|| anyhow!("chunk {} missing", e.chunkSeq))?;
         buf.clear();
         buf.resize(e.size as usize, 0);
         match &chunk.data {
             ChunkData::Memory { ptr, capacity } => {
                 if e.offset as usize + e.size as usize > *capacity {
-                    bail!("pacote fora do bloco");
+                    bail!("packet outside the chunk");
                 }
                 unsafe { std::ptr::copy_nonoverlapping(ptr.add(e.offset as usize), buf.as_mut_ptr(), e.size as usize) };
             }
@@ -920,11 +921,11 @@ impl<S> PlanReader<'_, S> {
                 waitFlushed(shared, signal, e.offset as u64 + e.size as u64)?;
                 if self.openSeq != Some(e.chunkSeq) {
                     self.file = None;
-                    self.file = Some(File::open(&shared.path).with_context(|| format!("abrindo {}", shared.path.display()))?);
+                    self.file = Some(File::open(&shared.path).with_context(|| format!("opening {}", shared.path.display()))?);
                     self.openSeq = Some(e.chunkSeq);
                 }
                 let f = self.file.as_ref().expect("arquivo aberto");
-                readExactAt(f, buf, e.offset as u64).with_context(|| format!("lendo {}", shared.path.display()))?;
+                readExactAt(f, buf, e.offset as u64).with_context(|| format!("reading {}", shared.path.display()))?;
             }
         }
         Ok(())
@@ -1220,7 +1221,8 @@ mod tests {
             b.sync();
         }
         let message = b.health().expect("erro de disco não aparece");
-        assert!(message.contains("disco cheio"), "{message}");
+        assert_eq!(message.code, "buffer.diskWriteFailing", "{message}");
+        assert!(message.to_string().contains("disk full"), "{message}");
         assert!(b.droppedPackets() > 0);
         assert!(b.chunkCount() <= chunksBefore + 6, "blocos criados durante a falha: {}", b.chunkCount() - chunksBefore);
         let now = b.newestHns().unwrap();

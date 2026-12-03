@@ -12,19 +12,21 @@ public sealed class ExportOptionVm : Observable
 {
     readonly ExportDialogVm owner;
 
-    public ExportOptionVm(ExportDialogVm owner, ExportPreset preset, SymbolRegular icon, string estimate)
+    readonly string? estimateText;
+
+    public ExportOptionVm(ExportDialogVm owner, ExportPreset preset, SymbolRegular icon, string? estimate)
     {
         this.owner = owner;
         this.preset = preset;
         this.icon = icon;
-        this.estimate = estimate;
+        estimateText = estimate;
     }
 
     public ExportPreset preset { get; }
     public SymbolRegular icon { get; }
     public string title => Exporter.title(preset);
     public string description => Exporter.description(preset);
-    public string estimate { get; }
+    public string estimate => estimateText ?? Loc.t("export.discordEstimate");
 
     public bool isSelected
     {
@@ -36,6 +38,8 @@ public sealed class ExportOptionVm : Observable
     }
 
     public void refresh() => raise(nameof(isSelected));
+
+    public void relocalize() => raiseAll();
 }
 
 public enum ExportStage { Choose, Running, Done, Failed }
@@ -54,7 +58,7 @@ public sealed class ExportDialogVm : DialogVm
         [
             new ExportOptionVm(this, ExportPreset.Share, SymbolRegular.Share24, est(ExportPreset.Share)),
             new ExportOptionVm(this, ExportPreset.HighQuality, SymbolRegular.Sparkle24, est(ExportPreset.HighQuality)),
-            new ExportOptionVm(this, ExportPreset.Discord, SymbolRegular.Chat24, "até 10 MB"),
+            new ExportOptionVm(this, ExportPreset.Discord, SymbolRegular.Chat24, null),
             new ExportOptionVm(this, ExportPreset.Original, SymbolRegular.Filmstrip24, est(ExportPreset.Original))
         ];
         folder = string.IsNullOrWhiteSpace(UiSettings.current.exportDirectory) ? Paths.exportsDirectory(ShellViewModel.current?.config) : UiSettings.current.exportDirectory;
@@ -65,10 +69,12 @@ public sealed class ExportDialogVm : DialogVm
         showCommand = new Command(() => ShellViewModel.showInFolder(outputPath));
         copyCommand = new Command(copy);
         folderCommand = new Command(chooseFolder, () => stage != ExportStage.Running);
-        var mutedCount = request.tracks.Count(t => t.muted);
-        var active = request.tracks.Count - mutedCount;
-        mixSummary = request.media.audio.Count == 0 ? "Sem áudio" : active == 0 ? "Todas as faixas estão mudas: o arquivo sai sem som audível." : $"Mix de {(active == 1 ? "1 faixa" : $"{active} faixas")} em estéreo";
-        rangeSummary = $"{Format.precise(request.inSeconds)} até {Format.precise(request.outSeconds)} ({Format.number(request.duration, "0.0")} s)";
+    }
+
+    public override void relocalize()
+    {
+        foreach (var o in options) o.relocalize();
+        base.relocalize();
     }
 
     public List<ExportOptionVm> options { get; }
@@ -77,8 +83,17 @@ public sealed class ExportDialogVm : DialogVm
     public ICommand showCommand { get; }
     public ICommand copyCommand { get; }
     public ICommand folderCommand { get; }
-    public string mixSummary { get; }
-    public string rangeSummary { get; }
+    public string mixSummary
+    {
+        get
+        {
+            var active = template.tracks.Count(t => !t.muted);
+            if (template.media.audio.Count == 0) return Loc.t("export.noAudio");
+            return active == 0 ? Loc.t("export.allMuted") : Loc.f("export.mix", Loc.plural("plural.track", active));
+        }
+    }
+
+    public string rangeSummary => Loc.f("export.range", Format.precise(template.inSeconds), Format.precise(template.outSeconds), Format.number(template.duration, "0.0"));
 
     public ExportOptionVm selected
     {
@@ -138,14 +153,14 @@ public sealed class ExportDialogVm : DialogVm
             var root = Path.GetPathRoot(Path.GetFullPath(output));
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
             {
-                errorText = $"A pasta {folderText} não está disponível. O disco foi removido? Escolha outra pasta em Alterar.";
+                errorText = Loc.f("export.folderMissing", folderText);
                 stage = ExportStage.Failed;
                 return;
             }
         }
         catch (Exception ex)
         {
-            errorText = "Pasta de destino inválida: " + ex.Message;
+            errorText = Loc.f("export.badFolder", ex.Message);
             stage = ExportStage.Failed;
             return;
         }
@@ -161,14 +176,15 @@ public sealed class ExportDialogVm : DialogVm
         cts = new CancellationTokenSource();
         stage = ExportStage.Running;
         progress = 0;
-        progressText = "Preparando";
+        progressText = Loc.t("export.preparing");
         watch.Restart();
         var reporter = new Progress<double>(p =>
         {
             progress = p;
             var elapsed = watch.Elapsed.TotalSeconds;
             var remaining = p > 0.03 ? elapsed / p * (1 - p) : double.NaN;
-            progressText = double.IsFinite(remaining) ? $"{Math.Round(p * 100):0} %, cerca de {Format.spanLong(Math.Max(1, (int)Math.Ceiling(remaining)))} restantes" : $"{Math.Round(p * 100):0} %";
+            var percent = Format.percent(Math.Round(p * 100).ToString("0", Loc.culture));
+            progressText = double.IsFinite(remaining) ? Loc.f("export.progressEta", percent, Format.spanLong(Math.Max(1, (int)Math.Ceiling(remaining)))) : percent;
         });
         var token = cts.Token;
         try
@@ -177,7 +193,7 @@ public sealed class ExportDialogVm : DialogVm
             if (r.ok)
             {
                 progress = 1;
-                resultText = $"{Path.GetFileName(r.output)}, {Format.size(r.size)}, pronto em {Format.number(r.seconds, "0.0")} s";
+                resultText = Loc.f("export.result", Path.GetFileName(r.output), Format.size(r.size), Format.number(r.seconds, "0.0"));
                 stage = ExportStage.Done;
             }
             else if (r.cancelled)
@@ -186,7 +202,7 @@ public sealed class ExportDialogVm : DialogVm
             }
             else
             {
-                errorText = r.error ?? "Falha ao exportar.";
+                errorText = r.error ?? Loc.t("export.failed");
                 stage = ExportStage.Failed;
             }
         }
@@ -199,7 +215,7 @@ public sealed class ExportDialogVm : DialogVm
             }
             else
             {
-                errorText = "Falha ao exportar: " + ex.Message;
+                errorText = Loc.f("export.failedDetail", ex.Message);
                 stage = ExportStage.Failed;
             }
         }
@@ -218,17 +234,17 @@ public sealed class ExportDialogVm : DialogVm
         {
             var files = new StringCollection { outputPath };
             Clipboard.SetFileDropList(files);
-            Toasts.info("Arquivo copiado. Cole no Discord ou no WhatsApp com Ctrl + V.");
+            Toasts.info(Loc.t("export.copied"));
         }
         catch (Exception ex)
         {
-            Toasts.error("Não foi possível copiar: " + ex.Message);
+            Toasts.error(Loc.f("export.copyFailed", ex.Message));
         }
     }
 
     void chooseFolder()
     {
-        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Escolha onde salvar", InitialDirectory = Directory.Exists(folder) ? folder : Paths.defaultClips };
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = Loc.t("export.chooseFolder"), InitialDirectory = Directory.Exists(folder) ? folder : Paths.defaultClips };
         if (dialog.ShowDialog() == true)
         {
             folder = dialog.FolderName;

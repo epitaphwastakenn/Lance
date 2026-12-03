@@ -70,7 +70,7 @@
                             <TextBlock Text="{Binding bufferStateText}" Style="{StaticResource textBodyStrong}" />
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
-                            <TextBlock Text="Buffer de replay" Style="{StaticResource textSecondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                            <TextBlock Text="{DynamicResource home.buffer.label}" Style="{StaticResource textSecondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
                             <ui:ToggleSwitch IsChecked="{Binding bufferEnabled}" IsEnabled="{Binding DataContext.isConnected, RelativeSource={RelativeSource AncestorType=Window}}" />
                         </StackPanel>
                     </Grid>
@@ -94,7 +94,7 @@
                             <Button Style="{StaticResource quickClip}" Command="{Binding clipCommand}" CommandParameter="30">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Text="Clipar 30 s" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource home.clip30}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <lc:KeyChips keys="{Binding hotkey30}" HorizontalAlignment="Center" Margin="0,10,0,0" />
@@ -103,7 +103,7 @@
                             <Button Style="{StaticResource quickClipPrimary}" Command="{Binding clipCommand}" CommandParameter="120">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Text="Clipar 2 min" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource home.clip120}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <lc:KeyChips keys="{Binding hotkey120}" HorizontalAlignment="Center" Margin="0,10,0,0" />
@@ -112,7 +112,7 @@
                             <Button Style="{StaticResource quickClip}" Command="{Binding clipCommand}" CommandParameter="300">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="18" Margin="0,0,10,0" />
-                                    <TextBlock Text="Clipar 5 min" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource home.clip300}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                             <lc:KeyChips keys="{Binding hotkey300}" HorizontalAlignment="Center" Margin="0,10,0,0" />
@@ -128,27 +128,27 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel>
-                                <TextBlock Text="Monitor" Style="{StaticResource textCaption}" />
+                                <TextBlock Text="{DynamicResource home.monitor}" Style="{StaticResource textCaption}" />
                                 <TextBlock Text="{Binding monitorName}" Style="{StaticResource textTabular}" Margin="0,2,16,0" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding monitorDetail}" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Background="Transparent" ToolTip="{Binding videoDetails}" ToolTipService.IsEnabled="{Binding videoDetails, Converter={StaticResource notNull}}" Margin="0,0,16,0">
-                                <TextBlock Text="Vídeo" Style="{StaticResource textCaption}" />
+                                <TextBlock Text="{DynamicResource home.video}" Style="{StaticResource textCaption}" />
                                 <TextBlock Text="{Binding videoText}" Style="{StaticResource textTabular}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Text="{Binding captureText}" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Espaço do buffer" Style="{StaticResource textCaption}" />
+                                <TextBlock Text="{DynamicResource home.bufferSpace}" Style="{StaticResource textCaption}" />
                                 <TextBlock Text="{Binding bufferUsage}" Style="{StaticResource textTabular}" Margin="0,2,0,0" />
                             </StackPanel>
                             <StackPanel Grid.Column="3" Background="Transparent" ToolTip="{Binding cpuDetail}" ToolTipService.IsEnabled="{Binding cpuDetail, Converter={StaticResource notNull}}">
-                                <TextBlock Text="Consumo do Lance Core" Style="{StaticResource textCaption}" />
+                                <TextBlock Text="{DynamicResource home.coreUsage}" Style="{StaticResource textCaption}" />
                                 <TextBlock Text="—" Style="{StaticResource textTabular}" Margin="0,2,0,0" Visibility="{Binding cpuText, Converter={StaticResource nullToVisibility}, ConverterParameter=invert}" />
                                 <TextBlock Style="{StaticResource textTabular}" Margin="0,2,0,0" Visibility="{Binding cpuText, Converter={StaticResource nullToVisibility}}">
-                                    <Run Text="{Binding cpuText, Mode=OneWay}" /><Run Text=" da CPU" Foreground="{StaticResource text3Brush}" />
+                                    <Run Text="{Binding cpuText, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource home.cpu}" Foreground="{StaticResource text3Brush}" />
                                 </TextBlock>
                                 <TextBlock Style="{StaticResource textTabular}" Visibility="{Binding memoryText, Converter={StaticResource nullToVisibility}}">
-                                    <Run Text="{Binding memoryText, Mode=OneWay}" /><Run Text=" de memória" Foreground="{StaticResource text3Brush}" />
+                                    <Run Text="{Binding memoryText, Mode=OneWay}" /><Run Text=" " /><Run Text="{DynamicResource home.memory}" Foreground="{StaticResource text3Brush}" />
                                 </TextBlock>
                             </StackPanel>
                         </Grid>
@@ -172,7 +172,7 @@
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Record24" FontSize="20" Margin="0,0,10,0" />
-                            <TextBlock Text="Gravação" Style="{StaticResource textSubtitle}" FontSize="18" />
+                            <TextBlock Text="{DynamicResource home.recording.title}" Style="{StaticResource textSubtitle}" FontSize="18" />
                         </StackPanel>
                         <StackPanel Grid.Row="1" Margin="0,12,0,16">
                             <StackPanel Visibility="{Binding recording, Converter={StaticResource boolToVisibility}}">
@@ -182,7 +182,7 @@
                                 </StackPanel>
                                 <TextBlock Text="{Binding recordingCaption}" Style="{StaticResource textCaption}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                             </StackPanel>
-                            <TextBlock Text="Grava a sessão inteira, sem limite de tempo, sem parar o buffer." Style="{StaticResource textSecondary}" Visibility="{Binding recording, Converter={StaticResource inverseBoolToVisibility}}" />
+                            <TextBlock Text="{DynamicResource home.recording.hint}" Style="{StaticResource textSecondary}" Visibility="{Binding recording, Converter={StaticResource inverseBoolToVisibility}}" />
                         </StackPanel>
                         <Grid Grid.Row="2">
                             <Button Command="{Binding recordCommand}" HorizontalAlignment="Left">
@@ -192,7 +192,7 @@
                                             <Setter.Value>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Ellipse Width="10" Height="10" Fill="{StaticResource liveBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                    <TextBlock Text="Iniciar gravação" />
+                                                    <TextBlock Text="{DynamicResource home.recording.start}" />
                                                 </StackPanel>
                                             </Setter.Value>
                                         </Setter>
@@ -203,7 +203,7 @@
                                                     <Setter.Value>
                                                         <StackPanel Orientation="Horizontal">
                                                             <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{StaticResource text1Brush}" Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                            <TextBlock Text="Parar e salvar" />
+                                                            <TextBlock Text="{DynamicResource home.recording.stop}" />
                                                         </StackPanel>
                                                     </Setter.Value>
                                                 </Setter>
@@ -227,7 +227,7 @@
                         <Grid>
                             <StackPanel Orientation="Horizontal">
                                 <ui:SymbolIcon Symbol="Mic24" FontSize="20" Margin="0,0,10,0" />
-                                <TextBlock Text="Comandos de voz" Style="{StaticResource textSubtitle}" FontSize="18" />
+                                <TextBlock Text="{DynamicResource home.voice.title}" Style="{StaticResource textSubtitle}" FontSize="18" />
                             </StackPanel>
                             <ui:ToggleSwitch IsChecked="{Binding voiceEnabled}" HorizontalAlignment="Right" IsEnabled="{Binding DataContext.isConnected, RelativeSource={RelativeSource AncestorType=Window}}" />
                         </Grid>
@@ -249,16 +249,16 @@
                             </StackPanel>
                             <TextBlock Text="{Binding voiceHint}" Style="{StaticResource textSecondary}" Margin="0,8,0,0" FontSize="15" />
                         </StackPanel>
-                        <Button Grid.Row="2" Content="Palavra de ativação e microfone" Command="{Binding openVoiceSettingsCommand}" Style="{StaticResource linkButton}" HorizontalAlignment="Left" Margin="-6,0,0,0" />
+                        <Button Grid.Row="2" Content="{DynamicResource home.voice.settings}" Command="{Binding openVoiceSettingsCommand}" Style="{StaticResource linkButton}" HorizontalAlignment="Left" Margin="-6,0,0,0" />
                     </Grid>
                 </Border>
             </Grid>
 
             <Grid Margin="0,28,0,12">
-                <TextBlock Text="Clipes recentes" Style="{StaticResource textSubtitle}" FontSize="18" VerticalAlignment="Center" />
-                <Button Content="Ver todos" Command="{Binding openClipsCommand}" Style="{StaticResource linkButton}" HorizontalAlignment="Right" />
+                <TextBlock Text="{DynamicResource home.recent}" Style="{StaticResource textSubtitle}" FontSize="18" VerticalAlignment="Center" />
+                <Button Content="{DynamicResource home.seeAll}" Command="{Binding openClipsCommand}" Style="{StaticResource linkButton}" HorizontalAlignment="Right" />
             </Grid>
-            <TextBlock Text="Os clipes que você salvar aparecem aqui. Use um atalho, a voz ou os botões acima." Style="{StaticResource textSecondary}" Visibility="{Binding DataContext.clips.hasClips, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource inverseBoolToVisibility}}" />
+            <TextBlock Text="{DynamicResource home.recent.empty}" Style="{StaticResource textSecondary}" Visibility="{Binding DataContext.clips.hasClips, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource inverseBoolToVisibility}}" />
             <ItemsControl ItemsSource="{Binding DataContext.clips.recent, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
@@ -267,7 +267,7 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <Button Style="{StaticResource clipCard}" Margin="6,0" Command="{Binding DataContext.openClipCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="Abrir no editor">
+                        <Button Style="{StaticResource clipCard}" Margin="6,0" Command="{Binding DataContext.openClipCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" ToolTip="{DynamicResource common.openInEditor}">
                             <StackPanel>
                                 <ContentControl Template="{StaticResource clipThumb}" Focusable="False" />
                                 <TextBlock Text="{Binding title}" Style="{StaticResource textBodyStrong}" FontSize="13" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="10,10,10,0" />

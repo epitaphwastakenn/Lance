@@ -1,4 +1,5 @@
 use crate::hub::{Hub, VideoInfo};
+use crate::i18n::Msg;
 use anyhow::{Context, Result, anyhow};
 use lance_capture::{Capture, CaptureEvent, CaptureSettings};
 use lance_ipc::{VideoCodec, VideoConfig};
@@ -36,7 +37,7 @@ pub struct VideoStatus {
     pub late: u64,
     pub newFrames: u64,
     pub sessions: u64,
-    pub error: Option<String>,
+    pub error: Option<Msg>,
 }
 
 pub struct VideoShared {
@@ -87,8 +88,8 @@ pub fn codecId(codec: VideoCodec) -> VideoCodecId {
     }
 }
 
-pub fn missingMonitorError(id: &str) -> String {
-    format!("Monitor {id} desconectado; a captura volta quando ele for reconectado")
+pub fn missingMonitorError(id: &str) -> Msg {
+    Msg::new("monitor.disconnected").arg(id)
 }
 
 pub fn shouldWaitForMonitor(id: &str, exists: Option<bool>) -> bool {
@@ -174,14 +175,14 @@ fn run(config: VideoConfig, hub: Arc<Hub>, shared: Arc<VideoShared>) {
     shared.status.lock().running = false;
 }
 
-fn friendly(message: &str, config: &VideoConfig) -> String {
+fn friendly(message: &str, config: &VideoConfig) -> Msg {
     let lower = message.to_lowercase();
     if lower.contains("nvenc") || lower.contains("nvencodeapi") {
-        format!("Codificador de vídeo da NVIDIA indisponível: {message}")
+        Msg::new("video.nvencUnavailable").arg(message)
     } else if lower.contains("monitor") || lower.contains("output") {
-        format!("Não foi possível capturar o monitor {}: {message}", if config.monitorId.is_empty() { "principal" } else { &config.monitorId })
+        if config.monitorId.is_empty() { Msg::new("video.capturePrimaryFailed").arg(message) } else { Msg::new("video.captureFailed").arg(&config.monitorId).arg(message) }
     } else {
-        format!("Falha no vídeo: {message}")
+        Msg::new("video.failed").arg(message)
     }
 }
 
@@ -194,7 +195,7 @@ fn encoderFor(capture: &Capture, config: &VideoConfig) -> Result<NvencEncoder> {
 
 fn publish(hub: &Hub, capture: &Capture, encoder: &NvencEncoder, config: &VideoConfig) -> Result<u64> {
     let (width, height) = capture.outputSize();
-    let sequenceHeader = encoder.sequenceHeader().context("cabeçalho do vídeo")?;
+    let sequenceHeader = encoder.sequenceHeader().context("video header")?;
     let generation = newGen();
     let spec = VideoTrackSpec { codec: codecId(config.codec), width, height, sequenceHeader, name: videoTrackName.into(), fps: config.fps as f64 };
     hub.state.lock().setVideo(Some(VideoInfo { generation, spec, frameHns: capture.periodHns() }));
@@ -202,7 +203,7 @@ fn publish(hub: &Hub, capture: &Capture, encoder: &NvencEncoder, config: &VideoC
 }
 
 fn session(config: &VideoConfig, settings: &CaptureSettings, hub: &Hub, shared: &VideoShared) -> Result<End> {
-    let mut capture = Capture::new(settings).with_context(|| format!("captura de {}", if settings.monitorId.is_empty() { "monitor principal" } else { &settings.monitorId }))?;
+    let mut capture = Capture::new(settings).with_context(|| format!("capturing {}", if settings.monitorId.is_empty() { "the primary monitor" } else { &settings.monitorId }))?;
     let mut encoder = encoderFor(&capture, config)?;
     let mut generation = publish(hub, &capture, &encoder, config)?;
     let period = capture.periodHns();
@@ -228,14 +229,14 @@ fn session(config: &VideoConfig, settings: &CaptureSettings, hub: &Hub, shared: 
         }
         let event = match capture.next() {
             Ok(e) => e,
-            Err(e) => break Err(anyhow!(e).context("captura")),
+            Err(e) => break Err(anyhow!(e).context("capture")),
         };
         match event {
             CaptureEvent::Frame(f) => {
                 let force = shared.forceIdr.swap(false, Ordering::AcqRel);
                 let packets = match encoder.encode(&f.texture, f.ptsHns, force) {
                     Ok(p) => p,
-                    Err(e) => break Err(e.context("codificação")),
+                    Err(e) => break Err(e.context("encoding")),
                 };
                 if !packets.is_empty() {
                     let mut h = hub.state.lock();
@@ -316,7 +317,8 @@ mod tests {
         assert!(!st.running);
         assert_eq!(st.sessions, 0);
         assert_eq!(st.monitorId, id);
-        assert_eq!(st.error.as_deref(), Some(missingMonitorError(id).as_str()));
+        assert_eq!(st.error, Some(missingMonitorError(id)));
+        assert_eq!(st.error.as_ref().map(|e| e.code), Some("monitor.disconnected"));
         assert!(hub.state.lock().video.is_none());
         drop(pipe);
     }

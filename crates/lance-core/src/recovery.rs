@@ -33,7 +33,7 @@ pub fn journalPath(mkv: &Path) -> PathBuf {
 
 pub fn writeJournal(mkv: &Path, meta: &ClipMeta) -> Result<()> {
     let path = journalPath(mkv);
-    std::fs::write(&path, serde_json::to_vec_pretty(meta)?).with_context(|| format!("criando {}", path.display()))
+    std::fs::write(&path, serde_json::to_vec_pretty(meta)?).with_context(|| format!("creating {}", path.display()))
 }
 
 fn elementId(data: &[u8]) -> Option<(u32, usize)> {
@@ -78,7 +78,7 @@ fn readAt(f: &File, mut pos: u64, buf: &mut [u8]) -> Result<usize> {
 fn readExact(f: &File, pos: u64, len: u64) -> Result<Vec<u8>> {
     let mut buf = vec![0u8; len as usize];
     if readAt(f, pos, &mut buf)? != buf.len() {
-        bail!("fim do arquivo na posição {pos}");
+        bail!("end of file at position {pos}");
     }
     Ok(buf)
 }
@@ -126,15 +126,15 @@ pub fn scan(f: &File) -> Result<Scan> {
     let len = f.metadata()?.len();
     let mut head = [0u8; 12];
     let n = readAt(f, 0, &mut head)?;
-    let (id, h, size) = header(&head[..n]).context("cabeçalho ilegível")?;
+    let (id, h, size) = header(&head[..n]).context("unreadable header")?;
     if id != idEbml {
-        bail!("não é um arquivo Matroska");
+        bail!("not a Matroska file");
     }
-    let mut pos = h as u64 + size.context("cabeçalho EBML sem tamanho")?;
+    let mut pos = h as u64 + size.context("EBML header without a size")?;
     let n = readAt(f, pos, &mut head)?;
-    let (id, h, _) = header(&head[..n]).context("segmento ilegível")?;
+    let (id, h, _) = header(&head[..n]).context("unreadable segment")?;
     if id != idSegment {
-        bail!("segmento Matroska ausente");
+        bail!("Matroska segment missing");
     }
     pos += h as u64;
     let mut slot = None;
@@ -172,17 +172,17 @@ pub fn recover(mkv: &Path) -> Result<Recovered> {
     let file = match OpenOptions::new().read(true).write(true).share_mode(0).open(mkv) {
         Ok(f) => f,
         Err(e) if e.raw_os_error() == Some(sharingViolation) => return Ok(Recovered::Busy),
-        Err(e) => return Err(e).with_context(|| format!("abrindo {}", mkv.display())),
+        Err(e) => return Err(e).with_context(|| format!("opening {}", mkv.display())),
     };
     if sidecarPath(mkv).exists() {
         let _ = std::fs::remove_file(&journal);
         return Ok(Recovered::Finished);
     }
-    let mut meta: ClipMeta = serde_json::from_slice(&std::fs::read(&journal)?).context("arquivo de recuperação ilegível")?;
+    let mut meta: ClipMeta = serde_json::from_slice(&std::fs::read(&journal)?).context("unreadable recovery file")?;
     let found = scan(&file)?;
     let Some(tick) = found.lastTick else {
         drop(file);
-        std::fs::remove_file(mkv).with_context(|| format!("apagando {}", mkv.display()))?;
+        std::fs::remove_file(mkv).with_context(|| format!("deleting {}", mkv.display()))?;
         let _ = std::fs::remove_file(&journal);
         return Ok(Recovered::Empty);
     };

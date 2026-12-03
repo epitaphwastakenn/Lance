@@ -1,0 +1,184 @@
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag, e.g. v1.0.0'
+        required: true
+      force:
+        description: 'Replace the assets of an already published release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      FORCE: ${{ github.event.inputs.force || 'false' }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      CARGO_TERM_COLOR: never
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+
+      - name: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+          cargo --version
+
+      - name: verify version and notes
+        run: ./tools/release-notes.ps1 -tag $env:TAG -out "$env:RUNNER_TEMP\notes.md"
+
+      - name: restore the deps cache
+        id: depsCache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: third_party/_downloads
+          key: deps-${{ hashFiles('tools/fetch-deps.ps1') }}
+
+      - name: restore the cargo cache
+        id: cargoCache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-
+
+      - name: cargo fetch
+        run: |
+          cargo fetch --locked --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: save the cargo cache
+        if: steps.cargoCache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: ${{ steps.cargoCache.outputs.cache-primary-key }}
+
+      - name: deps (mirror first, upstream fallback, SHA-256 checked)
+        run: ./tools/fetch-deps.ps1 -stage "$env:RUNNER_TEMP\deps"
+
+      - name: save the deps cache
+        if: steps.depsCache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: third_party/_downloads
+          key: ${{ steps.depsCache.outputs.cache-primary-key }}
+
+      - name: ensure the deps-1 mirror
+        run: |
+          $files = @(Get-ChildItem "$env:RUNNER_TEMP\deps" -File)
+          if (-not $files) { throw 'fetch-deps.ps1 staged no files' }
+          $json = gh release view deps-1 --json assets 2>$null
+          if ($LASTEXITCODE -ne 0 -or -not $json) {
+            gh release create deps-1 @($files.FullName) --prerelease --latest=false --title 'Build dependencies (mirror)' --notes 'Mirror of the third-party archives used by tools/fetch-deps.ps1 (FFmpeg, Vosk runtime, Vosk voice models). fetch-deps.ps1 checks every file against the SHA-256 pinned in the script. This is not a Lance release.'
+            if ($LASTEXITCODE -ne 0) {
+              gh release view deps-1 --json name 2>$null | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw 'could not create the deps-1 mirror release' }
+              Write-Host 'deps-1 was created by another run; the next run completes it'
+            }
+          } else {
+            $ok = @(($json | ConvertFrom-Json).assets | Where-Object { $_.state -eq 'uploaded' } | ForEach-Object { "$($_.name)|$($_.size)" })
+            $missing = @($files | Where-Object { $ok -notcontains "$($_.Name)|$($_.Length)" })
+            if ($missing) {
+              Write-Host "deps-1: uploading $($missing.Name -join ', ')"
+              gh release upload deps-1 @($missing.FullName) --clobber
+              if ($LASTEXITCODE -ne 0) { throw 'could not upload to the deps-1 mirror' }
+            } else {
+              Write-Host 'deps-1 mirror is complete'
+            }
+          }
+          exit 0
+
+      - name: tests
+        run: |
+          cargo test --release --locked -p lance-ipc
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --release --locked -p lance-core --lib updater
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --release --locked -p lance-core --lib i18n
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --release --locked -p lance-core --test update
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --release --locked -p lance-voice --lib parse
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: package
+        run: ./tools/package.ps1 -targetDir "$env:RUNNER_TEMP\lt" -installer
+
+      - name: assets
+        run: |
+          $v = $env:TAG.Substring(1)
+          ./tools/release-assets.ps1 -version $v -out "$env:RUNNER_TEMP\assets"
+
+      - name: publish
+        run: |
+          $v = $env:TAG.Substring(1)
+          $local = @(Get-ChildItem "$env:RUNNER_TEMP\assets" -File)
+          if ($local.Count -ne 3) { throw "expected 3 assets, found $($local.Count)" }
+          $files = @($local.FullName)
+          $existing = gh release view $env:TAG --json isDraft,assets 2>$null | ConvertFrom-Json
+          if ($null -eq $existing) {
+            gh release create $env:TAG @files --draft --verify-tag --title "Lance $v" --notes-file "$env:RUNNER_TEMP\notes.md"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          } elseif (-not $existing.isDraft -and @($existing.assets).Count -gt 0 -and $env:FORCE -ne 'true') {
+            throw "release $env:TAG is already published with assets; run the workflow by hand with force to replace them"
+          } else {
+            gh release upload $env:TAG @files --clobber
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            gh release edit $env:TAG --notes-file "$env:RUNNER_TEMP\notes.md"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          $highest = @(git tag --list 'v*' --sort=-v:refname | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' }) | Select-Object -First 1
+          $latest = if ($highest -eq $env:TAG) { '--latest' } else { '--latest=false' }
+          Write-Host "highest tag $highest; publishing $env:TAG with $latest"
+          gh release edit $env:TAG --draft=false $latest
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $final = gh release view $env:TAG --json url,assets | ConvertFrom-Json
+          Write-Host $final.url
+          $final.assets | ForEach-Object { Write-Host "   $($_.name) $($_.size) $($_.state)" }
+          foreach ($f in $local) {
+            $a = @($final.assets | Where-Object { $_.name -eq $f.Name })
+            if ($a.Count -ne 1 -or $a[0].state -ne 'uploaded' -or [long]$a[0].size -ne $f.Length) { throw "asset $($f.Name) was not published correctly" }
+          }
+          $verify = Join-Path $env:RUNNER_TEMP 'verify'
+          gh release download $env:TAG -p 'Lance-Setup.exe' -p 'SHA256SUMS.txt' -D $verify --clobber
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $want = @(Get-Content (Join-Path $verify 'SHA256SUMS.txt') | ForEach-Object { if ($_ -match '^([0-9a-f]{64})  Lance-Setup\.exe$') { $Matches[1] } })
+          $got = (Get-FileHash (Join-Path $verify 'Lance-Setup.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($want.Count -ne 1 -or $want[0] -ne $got) { throw "the published Lance-Setup.exe ($got) does not match SHA256SUMS.txt ($($want -join ', '))" }
+          Write-Host "published Lance-Setup.exe matches SHA256SUMS.txt ($got)"
+          exit 0

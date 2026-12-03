@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 pub const pipeName: &str = r"\\.\pipe\lance-core";
-pub const configVersion: u32 = 1;
+pub const configVersion: u32 = 2;
 pub const sidecarVersion: u32 = 1;
 
 pub mod time {
@@ -54,6 +54,7 @@ pub struct Config {
     pub voice: VoiceConfig,
     pub output: OutputConfig,
     pub general: GeneralConfig,
+    pub updates: UpdateConfig,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -155,12 +156,21 @@ pub struct VoiceConfig {
     pub defaultClipSeconds: u32,
     pub cooldownMs: u32,
     pub confirmationSound: bool,
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct WakeWord {
     pub word: String,
     pub aliases: Vec<String>,
+    #[serde(default)]
+    pub aliasesEn: Vec<String>,
+}
+
+impl WakeWord {
+    pub fn aliasesFor(&self, lang: &str) -> &[String] {
+        if lang.trim().to_ascii_lowercase().starts_with("en") { &self.aliasesEn } else { &self.aliases }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -179,6 +189,20 @@ pub struct GeneralConfig {
     pub language: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateConfig {
+    pub check: bool,
+    pub auto: bool,
+    pub skipVersion: String,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        Self { check: true, auto: true, skipVersion: String::new() }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -194,6 +218,7 @@ impl Default for Config {
             voice: VoiceConfig::default(),
             output: OutputConfig::default(),
             general: GeneralConfig::default(),
+            updates: UpdateConfig::default(),
         }
     }
 }
@@ -232,9 +257,9 @@ impl Default for AudioConfig {
             sampleRate: 48_000,
             bitrateKbps: 192,
             tracks: vec![
-                TrackConfig { id: "geral".into(), name: "Jogo e sistema".into(), sources: vec![AudioSource::OtherApps { gain: 1.0 }] },
+                TrackConfig { id: "geral".into(), name: "Game and system".into(), sources: vec![AudioSource::OtherApps { gain: 1.0 }] },
                 TrackConfig { id: "chat".into(), name: "Discord".into(), sources: vec![AudioSource::App { exeName: "Discord.exe".into(), displayName: "Discord".into(), gain: 1.0 }] },
-                TrackConfig { id: "mic".into(), name: "Microfone".into(), sources: vec![AudioSource::Microphone { deviceId: None, gain: 1.0 }] },
+                TrackConfig { id: "mic".into(), name: "Microphone".into(), sources: vec![AudioSource::Microphone { deviceId: None, gain: 1.0 }] },
             ],
         }
     }
@@ -250,12 +275,13 @@ impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            wakeWords: vec![WakeWord { word: "Jarvis".into(), aliases: vec!["jarbas".into()] }],
+            wakeWords: vec![WakeWord { word: "Jarvis".into(), aliases: vec!["jarbas".into()], aliasesEn: vec!["jarvis".into()] }],
             micDeviceId: None,
             sensitivity: 0.6,
             defaultClipSeconds: 60,
             cooldownMs: 3000,
             confirmationSound: true,
+            language: String::new(),
         }
     }
 }
@@ -268,7 +294,7 @@ impl Default for OutputConfig {
 
 impl Default for GeneralConfig {
     fn default() -> Self {
-        Self { startWithWindows: false, playSounds: true, soundVolume: 0.6, language: "pt-BR".into() }
+        Self { startWithWindows: false, playSounds: true, soundVolume: 0.6, language: "en".into() }
     }
 }
 
@@ -288,6 +314,30 @@ pub struct Response {
     pub result: Value,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub errorCode: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errorArgs: Vec<String>,
+}
+
+impl Response {
+    pub fn success(id: u64, result: Value) -> Self {
+        Self { id, ok: true, result, error: None, errorCode: None, errorArgs: Vec::new() }
+    }
+
+    pub fn failure(id: u64, message: String, code: Option<String>, args: Vec<String>) -> Self {
+        Self { id, ok: false, result: Value::Null, error: Some(message), errorCode: code, errorArgs: args }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct ErrorEvent {
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -322,6 +372,9 @@ pub mod methods {
     pub const calibrateWakeWord: &str = "calibrateWakeWord";
     pub const checkWords: &str = "checkWords";
     pub const shutdown: &str = "shutdown";
+    pub const getUpdate: &str = "getUpdate";
+    pub const checkUpdates: &str = "checkUpdates";
+    pub const installUpdate: &str = "installUpdate";
 }
 
 pub mod events {
@@ -334,6 +387,7 @@ pub mod events {
     pub const configChanged: &str = "configChanged";
     pub const error: &str = "error";
     pub const shuttingDown: &str = "shuttingDown";
+    pub const updateChanged: &str = "updateChanged";
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -361,6 +415,7 @@ pub struct SubscribeParams {
 pub struct CalibrateParams {
     pub word: String,
     pub samples: u32,
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -382,6 +437,7 @@ pub struct CalibrationResult {
     pub word: String,
     pub aliases: Vec<String>,
     pub heard: Vec<String>,
+    pub language: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -426,6 +482,10 @@ pub struct Status {
     pub memoryMb: f64,
     pub audioTracks: Vec<TrackStatus>,
     pub lastError: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lastErrorCode: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lastErrorArgs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -508,6 +568,42 @@ pub struct VoiceHeard {
     pub accepted: bool,
     pub command: Option<String>,
     pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasonCode: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reasonArgs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateState { #[default] Idle, Disabled, Checking, Available, Downloading, Ready, Installing, Failed }
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateInfo {
+    pub state: UpdateState,
+    pub current: String,
+    pub latest: String,
+    pub notes: String,
+    pub publishedAt: String,
+    pub pageUrl: String,
+    pub downloaded: u64,
+    pub total: u64,
+    pub lastCheck: String,
+    pub mode: String,
+    pub blockedBy: String,
+    pub errorCode: String,
+    pub error: String,
+    pub attempts: u32,
+    pub canInstall: bool,
+    pub justUpdatedFrom: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct InstallAccepted {
+    pub accepted: bool,
+    pub state: UpdateState,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -568,6 +664,11 @@ mod tests {
         assert_eq!(c, back);
         assert!(text.contains("\"kind\": \"otherApps\""));
         assert!(text.contains("\"codec\": \"hevc\""));
+        assert_eq!(c.version, 2);
+        assert_eq!(c.general.language, "en");
+        assert_eq!(c.voice.language, "");
+        assert_eq!(c.voice.wakeWords[0].aliasesEn, vec!["jarvis".to_string()]);
+        assert!(text.contains("\"aliasesEn\""));
     }
 
     #[test]
@@ -576,6 +677,76 @@ mod tests {
         assert_eq!(c.video.fps, 30);
         assert_eq!(c.video.codec, VideoCodec::Hevc);
         assert_eq!(c.audio.tracks.len(), 3);
+        assert_eq!(c.general.language, "en");
+        assert_eq!(c.voice.language, "");
+    }
+
+    #[test]
+    fn v1ConfigWithoutNewFieldsDeserializes() {
+        let text = r#"{ "version": 1, "general": { "startWithWindows": false, "playSounds": true, "soundVolume": 0.6, "language": "pt-BR" }, "voice": { "enabled": true, "wakeWords": [{ "word": "Jarvis", "aliases": ["jarbas"] }], "micDeviceId": null, "sensitivity": 0.6, "defaultClipSeconds": 60, "cooldownMs": 3000, "confirmationSound": true } }"#;
+        let c: Config = serde_json::from_str(text).unwrap();
+        assert_eq!(c.version, 1);
+        assert_eq!(c.general.language, "pt-BR");
+        assert_eq!(c.voice.language, "");
+        assert_eq!(c.voice.wakeWords[0].aliases, vec!["jarbas".to_string()]);
+        assert!(c.voice.wakeWords[0].aliasesEn.is_empty());
+        let s: Status = serde_json::from_str(r#"{ "state": "running", "lastError": "x" }"#).unwrap();
+        assert_eq!(s.lastErrorCode, None);
+        assert!(s.lastErrorArgs.is_empty());
+        let h: VoiceHeard = serde_json::from_str(r#"{ "text": "a", "reason": "b" }"#).unwrap();
+        assert_eq!(h.reasonCode, None);
+        let p: CalibrateParams = serde_json::from_str(r#"{ "word": "Jarvis", "samples": 3 }"#).unwrap();
+        assert_eq!(p.language, "");
+    }
+
+    #[test]
+    fn aliasesFollowTheLanguage() {
+        let w = WakeWord { word: "Jarvis".into(), aliases: vec!["jarbas".into()], aliasesEn: vec!["jarvis".into()] };
+        assert_eq!(w.aliasesFor("en"), ["jarvis".to_string()]);
+        assert_eq!(w.aliasesFor("en-US"), ["jarvis".to_string()]);
+        assert_eq!(w.aliasesFor("pt-BR"), ["jarbas".to_string()]);
+        assert_eq!(w.aliasesFor(""), ["jarbas".to_string()]);
+    }
+
+    #[test]
+    fn errorFieldsAreOptionalOnTheWire() {
+        let ok = serde_json::to_string(&Response::success(1, Value::Null)).unwrap();
+        assert_eq!(ok, r#"{"id":1,"ok":true,"result":null}"#);
+        let bad = serde_json::to_string(&Response::failure(2, "Unknown method: x".into(), Some("ipc.unknownMethod".into()), vec!["x".into()])).unwrap();
+        assert_eq!(bad, r#"{"id":2,"ok":false,"result":null,"error":"Unknown method: x","errorCode":"ipc.unknownMethod","errorArgs":["x"]}"#);
+        let old: Response = serde_json::from_str(r#"{ "id": 3, "ok": false, "result": null, "error": "texto" }"#).unwrap();
+        assert_eq!(old.errorCode, None);
+        let e = serde_json::to_string(&ErrorEvent { message: "m".into(), code: None, args: Vec::new() }).unwrap();
+        assert_eq!(e, r#"{"message":"m"}"#);
+        let s = serde_json::to_value(Status::default()).unwrap();
+        assert!(s.get("lastErrorCode").is_none() && s.get("lastError").is_some());
+    }
+
+    #[test]
+    fn configWithoutUpdatesGetsDefaults() {
+        let c: Config = serde_json::from_str(r#"{ "version": 2, "general": { "language": "en" } }"#).unwrap();
+        assert_eq!(c.updates, UpdateConfig { check: true, auto: true, skipVersion: String::new() });
+        let c: Config = serde_json::from_str(r#"{ "updates": { "auto": false } }"#).unwrap();
+        assert!(c.updates.check && !c.updates.auto && c.updates.skipVersion.is_empty());
+        let text = serde_json::to_string(&Config::default()).unwrap();
+        assert!(text.contains(r#""updates":{"check":true,"auto":true,"skipVersion":""}"#), "{text}");
+    }
+
+    #[test]
+    fn updateTypesAreCamelCase() {
+        let info = UpdateInfo { state: UpdateState::Ready, current: "1.0.0".into(), latest: "1.1.0".into(), canInstall: true, justUpdatedFrom: "0.9.0".into(), ..Default::default() };
+        let v = serde_json::to_value(&info).unwrap();
+        assert_eq!(v["state"], "ready");
+        assert_eq!(v["canInstall"], true);
+        assert_eq!(v["justUpdatedFrom"], "0.9.0");
+        assert_eq!(v["publishedAt"], "");
+        for (s, text) in [(UpdateState::Idle, "idle"), (UpdateState::Disabled, "disabled"), (UpdateState::Checking, "checking"), (UpdateState::Available, "available"), (UpdateState::Downloading, "downloading"), (UpdateState::Installing, "installing"), (UpdateState::Failed, "failed")] {
+            assert_eq!(serde_json::to_value(s).unwrap(), text);
+        }
+        let back: UpdateInfo = serde_json::from_str(r#"{ "state": "downloading", "downloaded": 5, "total": 10 }"#).unwrap();
+        assert_eq!((back.state, back.downloaded, back.total), (UpdateState::Downloading, 5, 10));
+        let a = serde_json::to_string(&InstallAccepted { accepted: true, state: UpdateState::Installing }).unwrap();
+        assert_eq!(a, r#"{"accepted":true,"state":"installing"}"#);
     }
 
     #[test]

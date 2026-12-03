@@ -1,13 +1,14 @@
+use crate::i18n::{Lang, Msg};
 use crate::util::{setThreadBelowNormal, wide};
 use anyhow::{Result, anyhow};
-use lance_ipc::{CalibrateParams, CheckWordsParams, ClipParams, Config, EnabledParams, Request, Response, SubscribeParams, events, methods};
+use lance_ipc::{CalibrateParams, CheckWordsParams, ClipParams, Config, EnabledParams, ErrorEvent, Request, Response, SubscribeParams, events, methods};
 use parking_lot::Mutex;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{CloseHandle, ERROR_IO_PENDING, ERROR_PIPE_BUSY, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -28,7 +29,7 @@ const pipeBufferBytes: u32 = 64 * 1024;
 const readChunkBytes: usize = 16 * 1024;
 const drainTimeout: Duration = Duration::from_millis(500);
 
-pub type ApiResult = Result<Value, String>;
+pub type ApiResult = Result<Value, Msg>;
 
 pub trait ApiHandler: Send + Sync + 'static {
     fn getStatus(&self) -> ApiResult;
@@ -53,16 +54,25 @@ pub trait ApiHandler: Send + Sync + 'static {
     fn calibrateWakeWord(&self, params: CalibrateParams) -> ApiResult;
     fn checkWords(&self, params: CheckWordsParams) -> ApiResult;
     fn shutdown(&self) -> ApiResult;
+    fn getUpdate(&self) -> ApiResult {
+        Err(Msg::new("ipc.notSupported").arg(methods::getUpdate))
+    }
+    fn checkUpdates(&self) -> ApiResult {
+        Err(Msg::new("ipc.notSupported").arg(methods::checkUpdates))
+    }
+    fn installUpdate(&self) -> ApiResult {
+        Err(Msg::new("ipc.notSupported").arg(methods::installUpdate))
+    }
 }
 
 pub fn isLongMethod(method: &str) -> bool {
-    matches!(method, methods::clip | methods::startRecording | methods::stopRecording | methods::calibrateWakeWord)
+    matches!(method, methods::clip | methods::startRecording | methods::stopRecording | methods::calibrateWakeWord | methods::checkUpdates | methods::installUpdate)
 }
 
-fn parseParams<T: DeserializeOwned + Default>(params: Value) -> Result<T, String> {
+fn parseParams<T: DeserializeOwned + Default>(params: Value) -> Result<T, Msg> {
     match params {
         Value::Null => Ok(T::default()),
-        v => serde_json::from_value(v).map_err(|e| format!("Parâmetros inválidos: {e}")),
+        v => serde_json::from_value(v).map_err(|e| Msg::new("ipc.badParams").arg(e)),
     }
 }
 
@@ -76,9 +86,9 @@ pub fn dispatchFrom(handler: &dyn ApiHandler, client: u64, method: &str, params:
         methods::getConfig => handler.getConfig(),
         methods::setConfig => {
             if !params.is_object() {
-                return Err("Parâmetros inválidos: setConfig precisa da configuração completa".into());
+                return Err(Msg::new("ipc.setConfigNeedsFull"));
             }
-            let config: Config = serde_json::from_value(params).map_err(|e| format!("Configuração inválida: {e}"))?;
+            let config: Config = serde_json::from_value(params).map_err(|e| Msg::new("config.invalid").arg(e))?;
             handler.setConfig(config)
         }
         methods::listMonitors => handler.listMonitors(),
@@ -93,7 +103,10 @@ pub fn dispatchFrom(handler: &dyn ApiHandler, client: u64, method: &str, params:
         methods::calibrateWakeWord => handler.calibrateWakeWord(parseParams(params)?),
         methods::checkWords => handler.checkWords(parseParams(params)?),
         methods::shutdown => handler.shutdown(),
-        _ => Err(format!("Método desconhecido: {method}")),
+        methods::getUpdate => handler.getUpdate(),
+        methods::checkUpdates => handler.checkUpdates(),
+        methods::installUpdate => handler.installUpdate(),
+        _ => Err(Msg::new("ipc.unknownMethod").arg(method)),
     }
 }
 
@@ -235,6 +248,11 @@ impl Client {
 #[derive(Clone, Default)]
 pub struct EventBus {
     clients: Arc<Mutex<Vec<Arc<Client>>>>,
+    lang: Arc<AtomicU8>,
+}
+
+pub fn failure(id: u64, error: &Msg, lang: Lang) -> Response {
+    Response::failure(id, error.text(lang), Some(error.code.to_string()), error.argTexts(lang))
 }
 
 pub fn eventLine<T: Serialize>(event: &str, data: &T) -> Option<Arc<[u8]>> {
@@ -279,8 +297,21 @@ impl EventBus {
         targets.iter().filter(|c| c.enqueue(line.clone(), class)).count()
     }
 
-    pub fn emitError(&self, message: &str) {
-        self.emit(events::error, &serde_json::json!({ "message": message }));
+    pub fn setLang(&self, lang: Lang) {
+        self.lang.store(lang.index(), Ordering::Release);
+    }
+
+    pub fn lang(&self) -> Lang {
+        Lang::fromIndex(self.lang.load(Ordering::Acquire))
+    }
+
+    pub fn errorEvent(&self, error: &Msg) -> ErrorEvent {
+        let lang = self.lang();
+        ErrorEvent { message: error.text(lang), code: Some(error.code.to_string()), args: error.argTexts(lang) }
+    }
+
+    pub fn emitError(&self, error: &Msg) {
+        self.emit(events::error, &self.errorEvent(error));
     }
 
     fn add(&self, client: Arc<Client>) {
@@ -375,8 +406,8 @@ fn createInstance(name: &str, first: bool, security: &PipeSecurity) -> windows::
 
 impl IpcServer {
     pub fn start(pipeName: &str, handler: Arc<dyn ApiHandler>, bus: EventBus) -> Result<Self> {
-        let security = PipeSecurity::new().map_err(|e| anyhow!("não foi possível montar a segurança do pipe: {e:#}"))?;
-        let first = createInstance(pipeName, true, &security).map_err(|e| anyhow!("não foi possível criar o pipe {pipeName}: {e}"))?;
+        let security = PipeSecurity::new().map_err(|e| anyhow!("couldn't build the pipe security: {e:#}"))?;
+        let first = createInstance(pipeName, true, &security).map_err(|e| anyhow!("couldn't create the pipe {pipeName}: {e}"))?;
         let shared = Arc::new(Shared { handler, security, bus, stop: OwnedHandle::event(true)?, stopping: AtomicBool::new(false), nextClient: AtomicU64::new(1), connections: Mutex::new(Vec::new()) });
         let s = shared.clone();
         let name = pipeName.to_string();
@@ -526,7 +557,7 @@ impl Connection {
             Ok(r) => r,
             Err(e) => {
                 let id = serde_json::from_slice::<Value>(raw).ok().and_then(|v| v.get("id").and_then(|i| i.as_u64())).unwrap_or(0);
-                self.client.reply(&Response { id, ok: false, result: Value::Null, error: Some(format!("Requisição inválida: {e}")) });
+                self.client.reply(&failure(id, &Msg::new("ipc.badRequest").arg(e), self.shared.bus.lang()));
                 return;
             }
         };
@@ -537,9 +568,10 @@ impl Connection {
         if isLongMethod(&request.method) {
             let handler = self.shared.handler.clone();
             let client = self.client.clone();
+            let bus = self.shared.bus.clone();
             let id = client.id;
             let spawned = std::thread::Builder::new().name(format!("lance-ipc-req-{}", request.method)).spawn(move || {
-                let response = run(&*handler, request, id);
+                let response = run(&*handler, request, id, &bus);
                 client.reply(&response);
             });
             if let Err(e) = spawned {
@@ -547,7 +579,7 @@ impl Connection {
             }
             return;
         }
-        let response = run(&*self.shared.handler, request, self.client.id);
+        let response = run(&*self.shared.handler, request, self.client.id, &self.shared.bus);
         self.client.reply(&response);
     }
 
@@ -555,7 +587,7 @@ impl Connection {
         let params: SubscribeParams = match parseParams(request.params) {
             Ok(p) => p,
             Err(e) => {
-                self.client.reply(&Response { id: request.id, ok: false, result: Value::Null, error: Some(e) });
+                self.client.reply(&failure(request.id, &e, self.shared.bus.lang()));
                 return;
             }
         };
@@ -564,7 +596,7 @@ impl Connection {
         c.wantLevels.store(params.levels, Ordering::Relaxed);
         c.wantVoice.store(params.voice, Ordering::Relaxed);
         c.subscribed.store(true, Ordering::Relaxed);
-        c.reply(&Response { id: request.id, ok: true, result: Value::Null, error: None });
+        c.reply(&Response::success(request.id, Value::Null));
         if params.status {
             if let Ok(status) = self.shared.handler.getStatus() {
                 if let Some(line) = eventLine(events::status, &status) {
@@ -575,22 +607,22 @@ impl Connection {
     }
 }
 
-fn run(handler: &dyn ApiHandler, request: Request, client: u64) -> Response {
+fn run(handler: &dyn ApiHandler, request: Request, client: u64, bus: &EventBus) -> Response {
     let started = Instant::now();
     let method = request.method.clone();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dispatchFrom(handler, client, &request.method, request.params)));
-    let result = result.unwrap_or_else(|_| Err("Erro interno no Lance".into()));
+    let result = result.unwrap_or_else(|_| Err(Msg::new("core.panic")));
     let elapsed = started.elapsed();
     if elapsed > Duration::from_millis(250) {
         log::info!("IPC {method} levou {} ms", elapsed.as_millis());
     }
     match result {
-        Ok(v) => Response { id: request.id, ok: true, result: v, error: None },
+        Ok(v) => Response::success(request.id, v),
         Err(e) => {
             if method != methods::clip && method != methods::stopRecording {
                 log::info!("IPC {method}: {e}");
             }
-            Response { id: request.id, ok: false, result: Value::Null, error: Some(e) }
+            failure(request.id, &e, bus.lang())
         }
     }
 }
@@ -855,7 +887,7 @@ mod tests {
         bus.add(c.clone());
         assert!(!bus.wants(events::status));
         assert_eq!(bus.emit(events::configChanged, &Value::Null), 0);
-        c.reply(&Response { id: 1, ok: true, result: Value::Null, error: None });
+        c.reply(&Response::success(1, Value::Null));
         assert_eq!(c.queuedEvents(), 1);
         let line = c.pop().unwrap();
         assert_eq!(&line[..], b"{\"id\":1,\"ok\":true,\"result\":null}\n");
@@ -923,6 +955,51 @@ mod tests {
         let _loose = OwnedHandle(h);
         assert!(openAtLowIntegrity(&loose, false).is_ok(), "o teste de integridade baixa não reproduz o acesso padrão");
         assert!(openAtLowIntegrity(&loose, true).is_err());
+    }
+
+    #[test]
+    fn errorsFollowTheBusLanguage() {
+        let bus = EventBus::new();
+        assert_eq!(bus.lang(), Lang::En);
+        let c = testClient(3);
+        bus.add(c.clone());
+        let m = Msg::new("hotkey.inUse").arg("Alt+F10");
+        bus.emitError(&m);
+        bus.setLang(Lang::PtBr);
+        bus.emitError(&m);
+        let en: Value = serde_json::from_slice(&c.pop().unwrap()).unwrap();
+        let pt: Value = serde_json::from_slice(&c.pop().unwrap()).unwrap();
+        assert_eq!(en["data"]["message"], "Shortcut Alt+F10 is already used by another program");
+        assert_eq!(pt["data"]["message"], "O atalho Alt+F10 já está em uso por outro programa");
+        assert_eq!(pt["data"]["code"], "hotkey.inUse");
+        assert_eq!(pt["data"]["args"], serde_json::json!(["Alt+F10"]));
+        let r = failure(4, &Msg::new("ipc.unknownMethod").arg("x"), Lang::En);
+        assert_eq!(serde_json::to_string(&r).unwrap(), r#"{"id":4,"ok":false,"result":null,"error":"Unknown method: x","errorCode":"ipc.unknownMethod","errorArgs":["x"]}"#);
+        let e = dispatch(&Dummy, "naoExiste", Value::Null).unwrap_err();
+        assert_eq!(e, Msg::new("ipc.unknownMethod").arg("naoExiste"));
+        assert_eq!(dispatch(&Dummy, methods::setConfig, Value::Null).unwrap_err().code, "ipc.setConfigNeedsFull");
+        assert_eq!(dispatch(&Dummy, methods::setConfig, serde_json::json!({ "video": { "fps": "x" } })).unwrap_err().code, "config.invalid");
+        assert_eq!(dispatch(&Dummy, methods::clip, serde_json::json!({ "seconds": "x" })).unwrap_err().code, "ipc.badParams");
+    }
+
+    struct Dummy;
+
+    impl ApiHandler for Dummy {
+        fn getStatus(&self) -> ApiResult { Ok(Value::Null) }
+        fn getConfig(&self) -> ApiResult { Ok(Value::Null) }
+        fn setConfig(&self, _: Config) -> ApiResult { Ok(Value::Null) }
+        fn listMonitors(&self) -> ApiResult { Ok(Value::Null) }
+        fn listAudioDevices(&self) -> ApiResult { Ok(Value::Null) }
+        fn listAudioApps(&self) -> ApiResult { Ok(Value::Null) }
+        fn clip(&self, _: ClipParams) -> ApiResult { Ok(Value::Null) }
+        fn startRecording(&self) -> ApiResult { Ok(Value::Null) }
+        fn stopRecording(&self) -> ApiResult { Ok(Value::Null) }
+        fn setBufferEnabled(&self, _: EnabledParams) -> ApiResult { Ok(Value::Null) }
+        fn setVoiceEnabled(&self, _: EnabledParams) -> ApiResult { Ok(Value::Null) }
+        fn voiceTest(&self, _: EnabledParams) -> ApiResult { Ok(Value::Null) }
+        fn calibrateWakeWord(&self, _: CalibrateParams) -> ApiResult { Ok(Value::Null) }
+        fn checkWords(&self, _: CheckWordsParams) -> ApiResult { Ok(Value::Null) }
+        fn shutdown(&self) -> ApiResult { Ok(Value::Null) }
     }
 
     #[test]

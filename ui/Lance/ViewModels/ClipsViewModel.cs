@@ -23,7 +23,7 @@ public sealed class ClipItemVm : Observable
     public ClipFile file { get; private set; }
     public string path => file.path;
     public string title => Format.isDefaultName(file.name) ? Format.friendlyDate(file.createdAt) : file.name;
-    public string subtitle => Format.isDefaultName(file.name) ? (file.isRecording ? "Gravação" : "Clipe") : Format.friendlyDate(file.createdAt);
+    public string subtitle => Format.isDefaultName(file.name) ? Loc.t(file.isRecording ? "clips.kind.recording" : "clips.kind.clip") : Format.friendlyDate(file.createdAt);
     public string durationText => file.durationSeconds > 0 ? Format.clock(file.durationSeconds) : "";
     public string sizeText => Format.size(file.size);
     public bool isRecording => file.isRecording;
@@ -36,13 +36,21 @@ public sealed class ClipItemVm : Observable
         _ => SymbolRegular.CursorClick24
     };
 
-    public string triggerText => file.isRecording ? "Gravação" : file.trigger switch
+    public string triggerText => file.isRecording ? Loc.t("clips.kind.recording") : file.trigger switch
     {
-        Trigger.Voice => "Por voz",
-        Trigger.Hotkey => "Atalho",
-        Trigger.Tray => "Bandeja",
-        _ => "Pelo app"
+        Trigger.Voice => Loc.t("clips.trigger.voice"),
+        Trigger.Hotkey => Loc.t("clips.trigger.hotkey"),
+        Trigger.Tray => Loc.t("clips.trigger.tray"),
+        _ => Loc.t("clips.trigger.app")
     };
+
+    public void relocalize()
+    {
+        raise(nameof(title));
+        raise(nameof(subtitle));
+        raise(nameof(triggerText));
+        raise(nameof(sizeText));
+    }
 
     public ImageSource? thumbnail
     {
@@ -129,21 +137,28 @@ public sealed class ClipsViewModel : Observable
     public ICommand renameCommand { get; }
     public ICommand deleteCommand { get; }
     public ICommand openFolderCommand { get; }
-    public string summary { get; private set => set(ref field, value); } = "";
+    public string summary => all.Count == 0 ? "" : Loc.plural("clips.plural.item", all.Count) + ", " + Format.size(all.Sum(c => c.file.size));
     public bool isEmpty { get; private set => set(ref field, value); }
     public bool hasClips => all.Count > 0;
     public int countAll { get; private set => set(ref field, value); }
     public int countClips { get; private set => set(ref field, value); }
     public int countRecordings { get; private set => set(ref field, value); }
-    public string emptyTitle => all.Count == 0 ? "Nenhum clipe ainda" : "Nada encontrado";
+    public string emptyTitle => Loc.t(all.Count == 0 ? "clips.empty.title" : "clips.empty.noMatch");
     public string emptyText
     {
         get
         {
-            if (all.Count > 0) return "Tente outro filtro ou outra busca.";
+            if (all.Count > 0) return Loc.t("clips.empty.tryFilter");
             var key = shell.config?.hotkeys.FirstOrDefault(h => h.action is ClipAction)?.keys;
-            return key is null ? "Use os botões da página Início para salvar o que acabou de acontecer." : $"Pressione {key.Replace("+", " + ")} durante o jogo para salvar os últimos momentos.";
+            return key is null ? Loc.t("clips.empty.useHome") : Loc.f("clips.empty.useHotkey", key.Replace("+", " + "));
         }
+    }
+
+    public void relocalize()
+    {
+        foreach (var vm in byPath.Values) vm.relocalize();
+        raise(nameof(summary));
+        applyFilter();
     }
 
     public ClipFilter filter
@@ -213,7 +228,7 @@ public sealed class ClipsViewModel : Observable
                 countAll = all.Count;
                 countClips = all.Count(c => !c.isRecording);
                 countRecordings = all.Count(c => c.isRecording);
-                summary = all.Count == 0 ? "" : $"{(all.Count == 1 ? "1 item" : $"{all.Count} itens")}, {Format.size(all.Sum(c => c.file.size))}";
+                raise(nameof(summary));
                 raise(nameof(hasClips));
                 applyFilter();
                 sync(recent, all.Take(5).ToList());
@@ -269,7 +284,7 @@ public sealed class ClipsViewModel : Observable
         var caseOnly = string.Equals(target, clip.path, StringComparison.OrdinalIgnoreCase);
         if (!caseOnly && File.Exists(target))
         {
-            Toasts.error("Já existe um clipe com esse nome.");
+            Toasts.error(Loc.t("clips.nameTaken"));
             return;
         }
         if (await releaseFromEditor(clip.path)) await waitUnlocked(clip.path);
@@ -279,7 +294,7 @@ public sealed class ClipsViewModel : Observable
         }
         catch (Exception ex)
         {
-            Toasts.error("Não foi possível renomear: " + ex.Message);
+            Toasts.error(Loc.f("clips.renameFailed", ex.Message));
         }
         await refresh();
     }
@@ -323,14 +338,14 @@ public sealed class ClipsViewModel : Observable
             Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(clip.path, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
             var sidecar = Paths.sidecarFor(clip.path);
             if (File.Exists(sidecar)) Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile(sidecar, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
-            Toasts.info("Clipe movido para a Lixeira.");
+            Toasts.info(Loc.t("clips.deleted"));
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            Toasts.error("Não foi possível excluir: " + ex.Message);
+            Toasts.error(Loc.f("clips.deleteFailed", ex.Message));
         }
         _ = refresh();
     }
@@ -344,7 +359,7 @@ public static class ClipFiles
     {
         var caseOnly = string.Equals(from, to, StringComparison.OrdinalIgnoreCase);
         if (string.Equals(from, to, StringComparison.Ordinal)) return;
-        if (!caseOnly && File.Exists(to)) throw new IOException("Já existe um clipe com esse nome.");
+        if (!caseOnly && File.Exists(to)) throw new IOException(Loc.t("clips.nameTaken"));
         var oldSidecar = Paths.sidecarFor(from);
         var newSidecar = Paths.sidecarFor(to);
         if (!caseOnly && File.Exists(newSidecar)) discard(newSidecar);

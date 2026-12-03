@@ -142,14 +142,14 @@ fn deviceId(dev: &IMMDevice) -> Result<String> {
 }
 
 fn defaultCapture(e: &IMMDeviceEnumerator) -> Result<IMMDevice> {
-    unsafe { e.GetDefaultAudioEndpoint(eCapture, eConsole) }.context("nenhum microfone padrão")
+    unsafe { e.GetDefaultAudioEndpoint(eCapture, eConsole) }.context("no default microphone")
 }
 
 fn activeDevice(e: &IMMDeviceEnumerator, id: &str) -> Result<IMMDevice> {
-    let dev = unsafe { e.GetDevice(&HSTRING::from(id)) }.context("microfone não encontrado")?;
-    let state = unsafe { dev.GetState() }.context("estado do microfone desconhecido")?;
+    let dev = unsafe { e.GetDevice(&HSTRING::from(id)) }.context("microphone not found")?;
+    let state = unsafe { dev.GetState() }.context("unknown microphone state")?;
     if state != DEVICE_STATE_ACTIVE {
-        return Err(anyhow!("microfone desconectado ou desativado (estado {})", state.0));
+        return Err(anyhow!("microphone disconnected or disabled (state {})", state.0));
     }
     Ok(dev)
 }
@@ -172,25 +172,25 @@ impl Mic {
             Ok(m) => return Ok(m),
             Err(err) => err
         };
-        let fallback = defaultCapture(&e).and_then(|d| Self::openDevice(&d)).with_context(|| format!("microfone configurado indisponível ({err:#})"))?;
-        log::warn!("voice: microfone configurado indisponível ({err:#}), usando o padrão ({})", fallback.id);
+        let fallback = defaultCapture(&e).and_then(|d| Self::openDevice(&d)).with_context(|| format!("configured microphone unavailable ({err:#})"))?;
+        log::warn!("voice: configured microphone unavailable ({err:#}), using the default ({})", fallback.id);
         Ok(fallback)
     }
 
     fn openDevice(dev: &IMMDevice) -> Result<Mic> {
         let id = deviceId(dev)?;
-        let client: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }.context("falha ao ativar o microfone")?;
+        let client: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }.context("failed to activate the microphone")?;
         let wanted = WAVEFORMATEX { wFormatTag: WAVE_FORMAT_PCM as u16, nChannels: 1, nSamplesPerSec: targetRate, nAvgBytesPerSec: targetRate * 2, nBlockAlign: 2, wBitsPerSample: 16, cbSize: 0 };
         let flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
         let conv = match unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 10_000_000, 0, &wanted, None) } {
             Ok(()) => Converter::new(SampleFormat::I16, 1, targetRate),
             Err(err) => {
-                log::info!("voice: conversão automática indisponível ({err}), usando formato do dispositivo");
-                let client2: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }.context("falha ao ativar o microfone")?;
+                log::info!("voice: automatic conversion unavailable ({err}), using the device format");
+                let client2: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }.context("failed to activate the microphone")?;
                 let mix = unsafe { client2.GetMixFormat() }?;
                 let res = (|| -> Result<Converter> {
                     let wf = unsafe { &*mix };
-                    let Some(fmt) = formatOf(wf) else { bail!("formato do microfone não suportado") };
+                    let Some(fmt) = formatOf(wf) else { bail!("unsupported microphone format") };
                     unsafe { client2.Initialize(AUDCLNT_SHAREMODE_SHARED, 0, 10_000_000, 0, mix, None) }?;
                     Ok(Converter::new(fmt, wf.nChannels as usize, wf.nSamplesPerSec))
                 })();
@@ -246,9 +246,9 @@ impl Drop for Mic {
 }
 
 pub fn readWav(path: &Path) -> Result<Vec<i16>> {
-    let bytes = std::fs::read(path).with_context(|| format!("falha ao ler {}", path.display()))?;
+    let bytes = std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
-        bail!("arquivo WAV inválido: {}", path.display());
+        bail!("invalid WAV file: {}", path.display());
     }
     let mut pos = 12;
     let mut conv: Option<Converter> = None;
@@ -258,25 +258,25 @@ pub fn readWav(path: &Path) -> Result<Vec<i16>> {
         let body = &bytes[pos + 8..(pos + 8 + size).min(bytes.len())];
         if id == b"fmt " {
             if body.len() < 16 {
-                bail!("cabeçalho WAV inválido");
+                bail!("invalid WAV header");
             }
             let mut wf = WAVEFORMATEXTENSIBLE::default();
             let n = body.len().min(std::mem::size_of::<WAVEFORMATEXTENSIBLE>());
             unsafe { std::ptr::copy_nonoverlapping(body.as_ptr(), &mut wf as *mut _ as *mut u8, n) };
             if (wf.Format.wFormatTag as u32) == WAVE_FORMAT_EXTENSIBLE && body.len() < 40 {
-                bail!("cabeçalho WAV inválido");
+                bail!("invalid WAV header");
             }
-            let Some(fmt) = formatOf(&wf.Format) else { bail!("formato WAV não suportado") };
+            let Some(fmt) = formatOf(&wf.Format) else { bail!("unsupported WAV format") };
             conv = Some(Converter::new(fmt, wf.Format.nChannels as usize, wf.Format.nSamplesPerSec));
         } else if id == b"data" {
-            let Some(c) = conv.as_mut() else { bail!("WAV sem cabeçalho fmt") };
+            let Some(c) = conv.as_mut() else { bail!("WAV without fmt header") };
             let mut out = Vec::with_capacity(body.len() / 2);
             c.push(body, &mut out);
             return Ok(out);
         }
         pos += 8 + size + (size & 1);
     }
-    bail!("WAV sem dados")
+    bail!("WAV without data")
 }
 
 #[cfg(test)]

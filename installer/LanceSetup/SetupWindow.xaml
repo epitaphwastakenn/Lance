@@ -1,7 +1,7 @@
 <Window x:Class="LanceSetup.SetupWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Instalar o Lance" Width="660" Height="600" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Title="Lance" Width="660" Height="600" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
         Background="#FF1E1E20" Foreground="#FFFFFFFF" Icon="pack://application:,,,/Assets/lance.ico"
         UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14">
@@ -285,34 +285,40 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Image Source="pack://application:,,,/Assets/lance.png" Width="48" Height="48" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
-                <TextBlock x:Name="titleText" Text="Instalar o Lance" FontFamily="{StaticResource displayFont}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource text1Brush}" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="subtitleText" Text="Clipes da tela com a placa NVIDIA" Style="{StaticResource small}" FontSize="13" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="titleText" FontFamily="{StaticResource displayFont}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource text1Brush}" TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="subtitleText" Style="{StaticResource small}" FontSize="13" Margin="0,2,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" Margin="16,0,0,0">
+                <Button x:Name="langEn" Style="{StaticResource linkButton}" Content="EN" ToolTip="English" AutomationProperties.Name="English" Click="onLangEn" />
+                <TextBlock Text="|" Style="{StaticResource small}" FontSize="13" Foreground="{StaticResource text4Brush}" Margin="8,0" />
+                <Button x:Name="langPt" Style="{StaticResource linkButton}" Content="PT" ToolTip="Português" AutomationProperties.Name="Português" Click="onLangPt" />
             </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1" Margin="32,22,32,20">
 
             <StackPanel x:Name="welcomePage" Visibility="Collapsed">
-                <TextBlock Style="{StaticResource body}" Text="O Lance guarda os últimos minutos da tela o tempo todo e salva um clipe quando você aperta um atalho ou fala &quot;Jarvis, clipa&quot;. Grava com o encoder da placa NVIDIA, sem pesar no jogo." />
+                <TextBlock Style="{StaticResource body}" Text="{DynamicResource setup.welcome.body}" />
                 <Border Style="{StaticResource card}" Margin="0,16,0,0">
                     <StackPanel>
-                        <TextBlock Style="{StaticResource label}" Text="O que vai ser instalado" Margin="0,0,0,10" />
+                        <TextBlock Style="{StaticResource label}" Text="{DynamicResource setup.contents.title}" Margin="0,0,0,10" />
                         <DockPanel Margin="0,0,0,6">
                             <Ellipse Style="{StaticResource bullet}" />
-                            <TextBlock Style="{StaticResource body}" Text="Lance: a janela do app e o motor de gravação, que fica na bandeja" />
+                            <TextBlock Style="{StaticResource body}" Text="{DynamicResource setup.contents.app}" />
                         </DockPanel>
                         <DockPanel Margin="0,0,0,6">
                             <Ellipse Style="{StaticResource bullet}" />
-                            <TextBlock Style="{StaticResource body}" Text="FFmpeg, para a prévia e a exportação dos clipes" />
+                            <TextBlock Style="{StaticResource body}" Text="{DynamicResource setup.contents.ffmpeg}" />
                         </DockPanel>
                         <DockPanel>
                             <Ellipse Style="{StaticResource bullet}" />
-                            <TextBlock Style="{StaticResource body}" Text="Vosk e o modelo de voz em português, para os comandos de voz" />
+                            <TextBlock Style="{StaticResource body}" Text="{DynamicResource setup.contents.voice}" />
                         </DockPanel>
-                        <TextBlock x:Name="sizeText" Style="{StaticResource small}" Margin="0,12,0,0" Text="Espaço necessário: 276 MB" />
+                        <TextBlock x:Name="sizeText" Style="{StaticResource small}" Margin="0,12,0,0" />
                     </StackPanel>
                 </Border>
                 <TextBlock x:Name="upgradeText" Style="{StaticResource small}" Foreground="{StaticResource accentTextBrush}" Margin="2,10,0,0" Visibility="Collapsed" />
@@ -323,46 +329,46 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Style="{StaticResource label}" Text="Falta o .NET Desktop Runtime 10" />
-                            <TextBlock Style="{StaticResource small}" Foreground="{StaticResource text2Brush}" Margin="0,3,0,0" Text="A janela do Lance precisa dele; o motor de gravação funciona sem. Dá para instalar agora e baixar o .NET depois." />
+                            <TextBlock Style="{StaticResource label}" Text="{DynamicResource setup.runtime.title}" />
+                            <TextBlock Style="{StaticResource small}" Foreground="{StaticResource text2Brush}" Margin="0,3,0,0" Text="{DynamicResource setup.runtime.body}" />
                         </StackPanel>
-                        <Button x:Name="runtimeButton" Grid.Column="1" Style="{StaticResource plainButton}" Content="Baixar o .NET 10" Margin="14,0,0,0" VerticalAlignment="Center" Click="onRuntimeDownload" />
+                        <Button x:Name="runtimeButton" Grid.Column="1" Style="{StaticResource plainButton}" Content="{DynamicResource setup.runtime.download}" Margin="14,0,0,0" VerticalAlignment="Center" Click="onRuntimeDownload" />
                     </Grid>
                 </Border>
                 <TextBlock x:Name="otherText" Style="{StaticResource small}" Margin="2,10,0,0" Visibility="Collapsed" />
             </StackPanel>
 
             <StackPanel x:Name="optionsPage" Visibility="Collapsed">
-                <TextBlock Style="{StaticResource label}" Text="Pasta de instalação" />
+                <TextBlock Style="{StaticResource label}" Text="{DynamicResource setup.options.folder}" />
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="dirBox" Style="{StaticResource field}" TextChanged="onDirChanged" />
-                    <Button Grid.Column="1" Style="{StaticResource plainButton}" Content="Procurar..." Margin="8,0,0,0" Click="onBrowse" />
+                    <Button Grid.Column="1" Style="{StaticResource plainButton}" Content="{DynamicResource setup.options.browse}" Margin="8,0,0,0" Click="onBrowse" />
                 </Grid>
                 <TextBlock x:Name="dirError" Style="{StaticResource small}" Foreground="{StaticResource criticalBrush}" Margin="2,6,0,0" Visibility="Collapsed" />
-                <TextBlock x:Name="dirHint" Style="{StaticResource small}" Margin="2,6,0,0" Text="Configurações e clipes ficam fora desta pasta e continuam lá quando você atualiza o Lance." />
+                <TextBlock x:Name="dirHint" Style="{StaticResource small}" Margin="2,6,0,0" Text="{DynamicResource setup.options.hint}" />
                 <Border Style="{StaticResource card}" Margin="0,18,0,0" Padding="16,16,16,4">
                     <StackPanel>
                         <CheckBox x:Name="startMenuCheck" Style="{StaticResource check}" IsChecked="True" IsEnabled="False">
                             <StackPanel>
-                                <TextBlock Text="Atalho no Menu Iniciar" />
-                                <TextBlock Style="{StaticResource small}" Text="Sempre criado." Margin="0,2,0,0" />
+                                <TextBlock Text="{DynamicResource setup.options.startMenu}" />
+                                <TextBlock Style="{StaticResource small}" Text="{DynamicResource setup.options.startMenuHint}" Margin="0,2,0,0" />
                             </StackPanel>
                         </CheckBox>
                         <CheckBox x:Name="desktopCheck" Style="{StaticResource check}" IsChecked="True">
-                            <TextBlock Text="Atalho na Área de Trabalho" />
+                            <TextBlock Text="{DynamicResource setup.options.desktop}" />
                         </CheckBox>
                         <CheckBox x:Name="autostartCheck" Style="{StaticResource check}" IsChecked="True">
                             <StackPanel>
-                                <TextBlock Text="Iniciar com o Windows" />
-                                <TextBlock Style="{StaticResource small}" Text="Abre escondido na bandeja, já guardando o buffer de replay." Margin="0,2,0,0" />
+                                <TextBlock Text="{DynamicResource setup.options.autostart}" />
+                                <TextBlock Style="{StaticResource small}" Text="{DynamicResource setup.options.autostartHint}" Margin="0,2,0,0" />
                             </StackPanel>
                         </CheckBox>
                         <CheckBox x:Name="launchCheck" Style="{StaticResource check}" IsChecked="True">
-                            <TextBlock Text="Abrir o Lance ao terminar" />
+                            <TextBlock Text="{DynamicResource setup.options.launch}" />
                         </CheckBox>
                     </StackPanel>
                 </Border>
@@ -374,15 +380,15 @@
                     <StackPanel>
                         <CheckBox x:Name="configCheck" Style="{StaticResource check}">
                             <StackPanel>
-                                <TextBlock Text="Apagar também as configurações" />
+                                <TextBlock Text="{DynamicResource setup.uninstall.config}" />
                                 <TextBlock x:Name="configPathText" Style="{StaticResource small}" Margin="0,2,0,0" />
                             </StackPanel>
                         </CheckBox>
                         <CheckBox x:Name="clipsCheck" Style="{StaticResource check}" Checked="onClipsToggled" Unchecked="onClipsToggled">
                             <StackPanel>
-                                <TextBlock Text="Apagar também meus clipes e gravações" />
+                                <TextBlock Text="{DynamicResource setup.uninstall.clips}" />
                                 <TextBlock x:Name="clipsPathText" Style="{StaticResource small}" Margin="0,2,0,0" />
-                                <TextBlock x:Name="clipsWarning" Style="{StaticResource small}" Foreground="{StaticResource criticalBrush}" Margin="0,6,0,0" Text="Atenção: eles são apagados de vez e não vão para a Lixeira." />
+                                <TextBlock x:Name="clipsWarning" Style="{StaticResource small}" Foreground="{StaticResource criticalBrush}" Margin="0,6,0,0" Text="{DynamicResource setup.uninstall.clipsWarning}" />
                             </StackPanel>
                         </CheckBox>
                     </StackPanel>
@@ -392,7 +398,7 @@
             <StackPanel x:Name="progressPage" Visibility="Collapsed" VerticalAlignment="Center" Margin="0,0,0,24">
                 <DockPanel>
                     <TextBlock x:Name="percentText" DockPanel.Dock="Right" Style="{StaticResource small}" FontSize="13" Text="0%" VerticalAlignment="Bottom" />
-                    <TextBlock x:Name="statusText" Style="{StaticResource label}" FontWeight="Normal" FontSize="15" Text="Preparando..." TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="statusText" Style="{StaticResource label}" FontWeight="Normal" FontSize="15" TextTrimming="CharacterEllipsis" />
                 </DockPanel>
                 <ProgressBar x:Name="progressBar" Style="{StaticResource bar}" Minimum="0" Maximum="100" Margin="0,12,0,0" />
                 <TextBlock x:Name="detailText" Style="{StaticResource small}" Margin="0,10,0,0" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" />
@@ -406,14 +412,14 @@
                         <Path x:Name="failMark" Data="M 14,14 L 26,26 M 26,14 L 14,26" Stroke="{StaticResource criticalBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Visibility="Collapsed" />
                     </Grid>
                     <StackPanel Margin="16,0,0,0" Width="520">
-                        <TextBlock x:Name="doneHeading" Style="{StaticResource label}" FontSize="17" Text="Pronto" />
+                        <TextBlock x:Name="doneHeading" Style="{StaticResource label}" FontSize="17" />
                         <TextBlock x:Name="doneText" Style="{StaticResource body}" Margin="0,4,0,0" />
                     </StackPanel>
                 </StackPanel>
                 <Border x:Name="tipsCard" Style="{StaticResource card}" Margin="0,18,0,0">
                     <StackPanel x:Name="tipsPanel" />
                 </Border>
-                <Button x:Name="logButton" Style="{StaticResource linkButton}" Content="Abrir o registro (Lance-Setup.log)" HorizontalAlignment="Left" Margin="56,14,0,0" Visibility="Collapsed" Click="onOpenLog" />
+                <Button x:Name="logButton" Style="{StaticResource linkButton}" Content="{DynamicResource setup.log.open}" HorizontalAlignment="Left" Margin="56,14,0,0" Visibility="Collapsed" Click="onOpenLog" />
             </StackPanel>
         </Grid>
 
@@ -421,9 +427,9 @@
             <DockPanel LastChildFill="False">
                 <TextBlock x:Name="footerText" DockPanel.Dock="Left" Style="{StaticResource small}" Foreground="{StaticResource text4Brush}" VerticalAlignment="Center" />
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <Button x:Name="backButton" Style="{StaticResource plainButton}" Content="Voltar" Margin="0,0,8,0" Click="onBack" />
-                    <Button x:Name="nextButton" Style="{StaticResource accentButton}" Content="Avançar" IsDefault="True" Click="onNext" />
-                    <Button x:Name="cancelButton" Style="{StaticResource plainButton}" Content="Cancelar" Margin="8,0,0,0" IsCancel="True" Click="onCancel" />
+                    <Button x:Name="backButton" Style="{StaticResource plainButton}" Content="{DynamicResource setup.button.back}" Margin="0,0,8,0" Click="onBack" />
+                    <Button x:Name="nextButton" Style="{StaticResource accentButton}" IsDefault="True" Click="onNext" />
+                    <Button x:Name="cancelButton" Style="{StaticResource plainButton}" Content="{DynamicResource setup.button.cancel}" Margin="8,0,0,0" IsCancel="True" Click="onCancel" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -431,11 +437,11 @@
         <Grid x:Name="questionOverlay" Grid.RowSpan="3" Background="{StaticResource scrimBrush}" Visibility="Collapsed">
             <Border Background="#FF2A2A2D" BorderBrush="#24FFFFFF" BorderThickness="1" CornerRadius="8" Padding="24,22" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <StackPanel>
-                    <TextBlock x:Name="questionTitle" Style="{StaticResource label}" FontSize="17" TextWrapping="Wrap" Text="O Lance está aberto. Fechar e continuar?" />
-                    <TextBlock x:Name="questionText" Style="{StaticResource body}" Margin="0,8,0,0" Text="Se ele estiver salvando um clipe, o instalador espera terminar. Suas configurações e clipes não são tocados." />
+                    <TextBlock x:Name="questionTitle" Style="{StaticResource label}" FontSize="17" TextWrapping="Wrap" Text="{DynamicResource setup.question.title}" />
+                    <TextBlock x:Name="questionText" Style="{StaticResource body}" Margin="0,8,0,0" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
-                        <Button x:Name="questionNo" Style="{StaticResource plainButton}" Content="Cancelar" Margin="0,0,8,0" Click="onQuestionNo" />
-                        <Button x:Name="questionYes" Style="{StaticResource accentButton}" Content="Fechar e continuar" Click="onQuestionYes" />
+                        <Button x:Name="questionNo" Style="{StaticResource plainButton}" Content="{DynamicResource setup.button.cancel}" Margin="0,0,8,0" Click="onQuestionNo" />
+                        <Button x:Name="questionYes" Style="{StaticResource accentButton}" Content="{DynamicResource setup.question.yes}" Click="onQuestionYes" />
                     </StackPanel>
                 </StackPanel>
             </Border>

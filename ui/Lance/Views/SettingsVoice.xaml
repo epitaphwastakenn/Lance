@@ -4,9 +4,12 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:lc="clr-namespace:Lance.Controls">
     <StackPanel>
-        <TextBlock Text="Comandos de voz" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Ouvir comandos de voz" description="O reconhecimento roda no seu PC, sem internet. Nada do que você fala sai do computador." icon="Mic24">
+        <TextBlock Text="{DynamicResource voice.section}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource voice.listen}" description="{DynamicResource voice.listen.desc}" icon="Mic24">
             <ui:ToggleSwitch IsChecked="{Binding enabled}" />
+        </lc:SettingCard>
+        <lc:SettingCard header="{DynamicResource voice.language}" description="{DynamicResource voice.language.desc}" icon="LocalLanguage24">
+            <ComboBox ItemsSource="{Binding languageOptions}" SelectedItem="{Binding selectedLanguage}" DisplayMemberPath="name" MinWidth="240" VerticalAlignment="Center" />
         </lc:SettingCard>
 
         <Border Style="{StaticResource card}" Padding="0" Margin="0,0,0,4">
@@ -18,8 +21,8 @@
                     </Grid.ColumnDefinitions>
                     <ui:SymbolIcon Symbol="PersonVoice24" FontSize="20" Margin="4,0,20,0" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1">
-                        <TextBlock Text="Palavra de ativação" Style="{StaticResource textBody}" />
-                        <TextBlock Text="O Lance só obedece quando a frase começa com uma destas palavras. Calibre para ensinar como o modelo ouve a sua voz." Style="{StaticResource textCaption}" Margin="0,2,0,0" />
+                        <TextBlock Text="{DynamicResource voice.wakeWord}" Style="{StaticResource textBody}" />
+                        <TextBlock Text="{DynamicResource voice.wakeWord.desc}" Style="{StaticResource textCaption}" Margin="0,2,0,0" />
                     </StackPanel>
                 </Grid>
                 <ItemsControl ItemsSource="{Binding words}" Focusable="False" Margin="60,0,16,0">
@@ -64,10 +67,10 @@
                                         <Button Command="{Binding calibrateCommand}" Style="{StaticResource plainButton}" Padding="12,5,12,6">
                                             <StackPanel Orientation="Horizontal">
                                                 <ui:SymbolIcon Symbol="Mic24" FontSize="14" Margin="0,0,6,0" />
-                                                <TextBlock Text="Calibrar" FontSize="13" />
+                                                <TextBlock Text="{DynamicResource voice.calibrate}" FontSize="13" />
                                             </StackPanel>
                                         </Button>
-                                        <Button Command="{Binding removeCommand}" Style="{StaticResource iconButton}" Margin="4,0,0,0" ToolTip="Remover palavra">
+                                        <Button Command="{Binding removeCommand}" Style="{StaticResource iconButton}" Margin="4,0,0,0" ToolTip="{DynamicResource voice.removeWord}">
                                             <ui:SymbolIcon Symbol="Delete24" FontSize="16" />
                                         </Button>
                                     </StackPanel>
@@ -82,27 +85,27 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <ui:TextBox Text="{Binding newWord, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Nova palavra, por exemplo Sexta-feira" MaxLength="30" />
-                    <Button Grid.Column="1" Content="Adicionar" Command="{Binding addWordCommand}" Style="{StaticResource plainButton}" Margin="8,0,0,0" />
+                    <ui:TextBox Text="{Binding newWord, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource voice.newWord}" MaxLength="30" />
+                    <Button Grid.Column="1" Content="{DynamicResource common.add}" Command="{Binding addWordCommand}" Style="{StaticResource plainButton}" Margin="8,0,0,0" />
                     <TextBlock Grid.Column="2" Text="{Binding wordMessage}" Style="{StaticResource textCaption}" Foreground="{StaticResource accentTextBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
                 </Grid>
             </StackPanel>
         </Border>
 
-        <lc:SettingCard header="Exigência do reconhecimento" description="{Binding sensitivityText}" icon="Options24">
+        <lc:SettingCard header="{DynamicResource voice.sensitivity}" description="{Binding sensitivityText}" icon="Options24">
             <Slider Minimum="0.3" Maximum="0.95" Value="{Binding sensitivity}" SmallChange="0.05" LargeChange="0.1" Width="240" VerticalAlignment="Center" IsMoveToPointEnabled="True" />
         </lc:SettingCard>
-        <lc:SettingCard header="Microfone para comandos" description="Pode ser diferente do microfone gravado no clipe." icon="MicPulse24">
+        <lc:SettingCard header="{DynamicResource voice.mic}" description="{DynamicResource voice.mic.desc}" icon="MicPulse24">
             <ComboBox ItemsSource="{Binding micOptions}" SelectedItem="{Binding selectedMic}" DisplayMemberPath="name" MinWidth="280" />
         </lc:SettingCard>
-        <lc:SettingCard header="Duração quando você não diz o tempo" description="Usada em frases como “clipa isso”." icon="Timer24">
+        <lc:SettingCard header="{DynamicResource voice.defaultLength}" description="{Binding defaultLengthText}" icon="Timer24">
             <ContentControl Content="{Binding defaultLength}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
         </lc:SettingCard>
-        <lc:SettingCard header="Som de confirmação" description="Um bipe curto avisa que o comando foi entendido." icon="Speaker224">
+        <lc:SettingCard header="{DynamicResource voice.confirmSound}" description="{DynamicResource voice.confirmSound.desc}" icon="Speaker224">
             <ui:ToggleSwitch IsChecked="{Binding confirmationSound}" />
         </lc:SettingCard>
 
-        <TextBlock Text="Experimente" Style="{StaticResource textSection}" />
+        <TextBlock Text="{DynamicResource voice.tryIt}" Style="{StaticResource textSection}" />
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
@@ -111,7 +114,7 @@
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource card}" Padding="20,16">
                 <StackPanel>
-                    <TextBlock Text="Frases que funcionam" Style="{StaticResource textBodyStrong}" Margin="0,0,0,10" />
+                    <TextBlock Text="{DynamicResource voice.phrases}" Style="{StaticResource textBodyStrong}" Margin="0,0,0,10" />
                     <ItemsControl ItemsSource="{Binding examples}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -127,10 +130,10 @@
             <Border Grid.Column="2" Style="{StaticResource card}" Padding="20,16">
                 <StackPanel>
                     <Grid Margin="0,0,0,10">
-                        <TextBlock Text="Teste de reconhecimento" Style="{StaticResource textBodyStrong}" VerticalAlignment="Center" />
-                        <ui:ToggleSwitch IsChecked="{Binding testing}" HorizontalAlignment="Right" OffContent="Desligado" OnContent="Ouvindo" />
+                        <TextBlock Text="{DynamicResource voice.test}" Style="{StaticResource textBodyStrong}" VerticalAlignment="Center" />
+                        <ui:ToggleSwitch IsChecked="{Binding testing}" HorizontalAlignment="Right" OffContent="{DynamicResource voice.test.off}" OnContent="{DynamicResource voice.test.on}" />
                     </Grid>
-                    <TextBlock Text="Ligue e fale. Mostramos o que o Lance entendeu, sem salvar nenhum clipe." Style="{StaticResource textCaption}" Visibility="{Binding heard.Count, Converter={StaticResource zeroToVisibility}}" />
+                    <TextBlock Text="{DynamicResource voice.test.hint}" Style="{StaticResource textCaption}" Visibility="{Binding heard.Count, Converter={StaticResource zeroToVisibility}}" />
                     <ItemsControl ItemsSource="{Binding heard}" Focusable="False">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>

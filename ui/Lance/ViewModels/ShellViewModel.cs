@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -11,11 +12,14 @@ using Wpf.Ui.Controls;
 
 namespace Lance.ViewModels;
 
-public sealed class NavItem(string title, SymbolRegular icon, object page) : Observable
+public sealed class NavItem(string titleKey, SymbolRegular icon, object page) : Observable
 {
-    public string title { get; } = title;
+    public string titleKey { get; } = titleKey;
+    public string title => Loc.t(titleKey);
     public SymbolRegular icon { get; } = icon;
     public object page { get; } = page;
+
+    public void refresh() => raise(nameof(title));
 }
 
 public sealed class ToastVm : Observable
@@ -32,6 +36,8 @@ public abstract class DialogVm : Observable
     readonly TaskCompletionSource<bool> done = new();
     public Task<bool> result => done.Task;
     public ICommand closeCommand => new Command(() => close(false));
+
+    public virtual void relocalize() => raiseAll();
 
     public virtual void close(bool ok)
     {
@@ -55,12 +61,13 @@ public sealed class ShellViewModel : Observable, IDisposable
         clips = new ClipsViewModel(this);
         editor = new EditorViewModel(this);
         settings = new SettingsViewModel(this);
+        updater = new UpdateVm(this);
         navItems =
         [
-            new NavItem("Início", SymbolRegular.Home24, home),
-            new NavItem("Clipes", SymbolRegular.VideoClipMultiple24, clips),
-            new NavItem("Editor", SymbolRegular.Cut24, editor),
-            new NavItem("Configurações", SymbolRegular.Settings24, settings)
+            new NavItem("nav.home", SymbolRegular.Home24, home),
+            new NavItem("nav.clips", SymbolRegular.VideoClipMultiple24, clips),
+            new NavItem("nav.editor", SymbolRegular.Cut24, editor),
+            new NavItem("nav.settings", SymbolRegular.Settings24, settings)
         ];
         selectedNav = navItems[0];
         core.connectionChanged += onConnection;
@@ -68,10 +75,49 @@ public sealed class ShellViewModel : Observable, IDisposable
         core.configChanged += c => applyConfig(c);
         core.clipSaved += onClipSaved;
         core.recordingSaved += onRecordingSaved;
-        core.errorReceived += m => Toasts.error(m);
+        core.errorReceived += e => Toasts.error(Loc.core(e.code, e.args, e.message));
+        core.updateChanged += i => updater.apply(i, true);
+        core.shuttingDown += updater.onShuttingDown;
         Toasts.shown += showToast;
         library.changed += () => _ = clips.refresh();
         openCoreCommand = new Command(() => (core as CoreClient)?.launchNow());
+        whatsNewCommand = new Command(openWhatsNew);
+        unseenNotes = WhatsNew.shouldAutoShow(UiSettings.current.lastSeenVersion, AppInfo.version, UiSettings.existedAtStart, Changelog.embedded);
+        if (!unseenNotes && UiSettings.current.lastSeenVersion != AppInfo.version) WhatsNew.markSeen();
+        attachUpdates(updater);
+        Loc.changed += onLanguage;
+    }
+
+    string? pendingLanguage;
+
+    void onLanguage()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(onLanguage);
+            return;
+        }
+        foreach (var n in navItems) n.refresh();
+        raise(nameof(connectionText));
+        raise(nameof(connectionDetail));
+        raise(nameof(retryText));
+        raise(nameof(updateBadgeText));
+        home.relocalize();
+        clips.relocalize();
+        editor.relocalize();
+        settings.relocalize();
+        updater.relocalize();
+        dialog?.relocalize();
+        closePrompt?.relocalize();
+    }
+
+    public void setLanguage(string tag)
+    {
+        var lang = Loc.normalize(tag);
+        if (settings.setLanguage(lang)) pendingLanguage = null;
+        else pendingLanguage = lang;
+        Loc.apply(lang);
     }
 
     public ICoreClient core { get; }
@@ -80,9 +126,19 @@ public sealed class ShellViewModel : Observable, IDisposable
     public ClipsViewModel clips { get; }
     public EditorViewModel editor { get; }
     public SettingsViewModel settings { get; }
+    public UpdateVm updater { get; }
+    public bool closingForUpdate { get; internal set; }
+    public Func<Task>? exitForUpdate { get; set; }
     public List<NavItem> navItems { get; }
     public ObservableCollection<ToastVm> toasts { get; } = new();
     public ICommand openCoreCommand { get; }
+    public ICommand whatsNewCommand { get; }
+    public IUpdateSource? updates { get; private set; }
+    public bool whatsNewBadge => updates?.available is not null || unseenNotes;
+    public string? updateBadgeText => updater.showBanner ? null : updates?.available is { } u ? Loc.f("shell.updateBadge", u.version) : null;
+    public Func<bool> windowVisible { get; set; } = () => Application.Current?.MainWindow?.IsVisible == true;
+    bool unseenNotes;
+    bool waitingForDialog;
     public List<MonitorInfo> monitors { get; private set; } = new();
 
     public NavItem? selectedNav
@@ -120,6 +176,8 @@ public sealed class ShellViewModel : Observable, IDisposable
 
     public DialogVm? dialog { get; private set => set(ref field, value); }
 
+    public CloseDialogVm? closePrompt { get; private set => set(ref field, value); }
+
     public Config? config { get; private set => set(ref field, value); }
 
     public Status? status
@@ -140,26 +198,26 @@ public sealed class ShellViewModel : Observable, IDisposable
 
     public string connectionText => connection switch
     {
-        CoreConnection.Connected => "Conectado ao Lance Core",
-        CoreConnection.Mock => "Modo demonstração",
-        CoreConnection.Starting => "Iniciando o Lance Core",
-        CoreConnection.Unavailable => "Lance Core não encontrado",
-        CoreConnection.Stopped => "Lance Core encerrado",
-        _ => "Conectando ao Lance Core"
+        CoreConnection.Connected => Loc.t("shell.connection.connected"),
+        CoreConnection.Mock => Loc.t("shell.connection.mock"),
+        CoreConnection.Starting => Loc.t("shell.connection.starting"),
+        CoreConnection.Unavailable => Loc.t("shell.connection.unavailable"),
+        CoreConnection.Stopped => Loc.t("shell.connection.stopped"),
+        _ => Loc.t("shell.connection.connecting")
     };
 
     public bool isConnected => connection is CoreConnection.Connected or CoreConnection.Mock;
     public bool showOffline => !isConnected;
     public bool isUnavailable => connection is CoreConnection.Unavailable or CoreConnection.Stopped;
-    public string retryText => connection == CoreConnection.Stopped ? "Iniciar" : "Tentar de novo";
+    public string retryText => connection == CoreConnection.Stopped ? Loc.t("shell.connection.start") : Loc.t("common.retry");
     public bool isWaiting => connection is CoreConnection.Connecting or CoreConnection.Starting;
 
     public string connectionDetail => connection switch
     {
-        CoreConnection.Starting => "O Lance Core faz a captura em segundo plano. Ele leva alguns segundos para abrir.",
-        CoreConnection.Unavailable => "Não encontrei o lance-core.exe na pasta do Lance. Sem ele, dá para ver e editar clipes, mas não para criar novos.",
-        CoreConnection.Stopped => "Você encerrou o Lance Core, então nada está sendo capturado. Ele só volta quando você clicar em Iniciar ou abrir o Lance de novo.",
-        _ => "O Lance Core faz a captura em segundo plano. Sem ele, dá para ver e editar clipes, mas não para criar novos."
+        CoreConnection.Starting => Loc.t("shell.detail.starting"),
+        CoreConnection.Unavailable => Loc.t("shell.detail.unavailable"),
+        CoreConnection.Stopped => Loc.t("shell.detail.stopped"),
+        _ => Loc.t("shell.detail.default")
     };
 
     public void start()
@@ -182,6 +240,7 @@ public sealed class ShellViewModel : Observable, IDisposable
         CommandManager.InvalidateRequerySuggested();
         home.onConnection();
         if (isConnected) _ = refreshFromCore();
+        else updater.apply(null, false);
     }
 
     public async Task refreshFromCore()
@@ -199,12 +258,23 @@ public sealed class ShellViewModel : Observable, IDisposable
         {
             Log.write("refresh: " + ex.Message);
         }
+        await updater.load();
+    }
+
+    public void closeForUpdate()
+    {
+        if (closingForUpdate) return;
+        closingForUpdate = true;
+        Log.write("atualização: fechando a interface para o instalador");
+        if (exitForUpdate is not null) _ = exitForUpdate();
     }
 
     bool startupChecked;
 
     public void applyConfig(Config c)
     {
+        var pending = pendingLanguage;
+        Loc.apply(pending ?? (settings.hasPendingSave && settings.working is { } w ? w.general.language : c.general.language));
         config = c;
         if (!core.isMock) Paths.remember(c);
         if (!startupChecked && !core.isMock)
@@ -216,18 +286,20 @@ public sealed class ShellViewModel : Observable, IDisposable
         _ = clips.refresh();
         settings.onConfig(c);
         home.onConfig(c);
+        if (pending is null) return;
+        if (Loc.normalize(c.general.language) == pending || settings.setLanguage(pending)) pendingLanguage = null;
     }
 
     void onClipSaved(ClipSaved saved)
     {
         _ = clips.refresh();
-        Toasts.info($"Clipe salvo: {Format.spanLong((int)Math.Round(saved.seconds))}", "Abrir", () => openClip(saved.path));
+        Toasts.info(Loc.f("shell.toast.clipSaved", Format.spanLong((int)Math.Round(saved.seconds))), Loc.t("common.open"), () => openClip(saved.path));
     }
 
     void onRecordingSaved(ClipSaved saved)
     {
         _ = clips.refresh();
-        Toasts.info($"Gravação salva: {Format.clock(saved.seconds)}", "Abrir", () => openClip(saved.path));
+        Toasts.info(Loc.f("shell.toast.recordingSaved", Format.clock(saved.seconds)), Loc.t("common.open"), () => openClip(saved.path));
     }
 
     public void navigate(object page)
@@ -250,6 +322,78 @@ public sealed class ShellViewModel : Observable, IDisposable
             if (dialog == d) dialog = null;
         };
         return await vm.result;
+    }
+
+    public async Task<bool> showClosePrompt(CloseDialogVm vm)
+    {
+        closePrompt = vm;
+        vm.closed += d =>
+        {
+            if (closePrompt == d) closePrompt = null;
+        };
+        return await vm.result;
+    }
+
+    public CloseAction resolveClose(CloseDialogVm vm, bool ok)
+    {
+        if (!ok || vm.choice is not (CloseAction.Tray or CloseAction.Quit)) return CloseAction.Cancel;
+        if (vm.dontAsk)
+        {
+            UiSettings.current.closeAction = vm.choice == CloseAction.Tray ? "tray" : "quit";
+            UiSettings.current.save();
+            settings.prefs.refresh();
+        }
+        return vm.choice;
+    }
+
+    public void attachUpdates(IUpdateSource source)
+    {
+        if (updates is not null) updates.availableChanged -= onUpdatesChanged;
+        updates = source;
+        source.availableChanged += onUpdatesChanged;
+        raise(nameof(updates));
+        onUpdatesChanged();
+    }
+
+    void onUpdatesChanged()
+    {
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(onUpdatesChanged);
+            return;
+        }
+        raise(nameof(whatsNewBadge));
+        raise(nameof(updateBadgeText));
+    }
+
+    public void openWhatsNew()
+    {
+        if (dialog is not null || closePrompt is not null) return;
+        _ = showDialog(new WhatsNewVm(this, updates?.available, UiSettings.current.lastSeenVersion is { Length: > 0 } s ? s : null));
+        WhatsNew.markSeen();
+        unseenNotes = false;
+        raise(nameof(whatsNewBadge));
+    }
+
+    public void maybeShowWhatsNew()
+    {
+        if (!unseenNotes || !windowVisible()) return;
+        if (dialog is null && closePrompt is null)
+        {
+            openWhatsNew();
+            return;
+        }
+        if (waitingForDialog) return;
+        waitingForDialog = true;
+        void onChange(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is not (nameof(dialog) or nameof(closePrompt)) || dialog is not null || closePrompt is not null) return;
+            PropertyChanged -= onChange;
+            waitingForDialog = false;
+            maybeShowWhatsNew();
+        }
+        PropertyChanged += onChange;
     }
 
     void showToast(Toast t)
@@ -291,7 +435,7 @@ public sealed class ShellViewModel : Observable, IDisposable
         }
         catch (Exception ex)
         {
-            Toasts.error("Não foi possível abrir o Explorador: " + ex.Message);
+            Toasts.error(Loc.f("shell.explorerFailed", ex.Message));
         }
     }
 
@@ -304,6 +448,45 @@ public sealed class ShellViewModel : Observable, IDisposable
         var voiceOff = settings.voice?.testing == true ? settings.voice.stopTest() : Task.CompletedTask;
         try { await Task.WhenAll(flush, voiceOff).WaitAsync(TimeSpan.FromSeconds(3)); }
         catch (Exception ex) { Log.write("fechar: " + ex.Message); }
+    }
+
+    public async Task prepareHide()
+    {
+        editor.pausePlayback();
+        var flush = settings.flush();
+        var voiceOff = settings.voice?.testing == true ? settings.voice.stopTest() : Task.CompletedTask;
+        try { await Task.WhenAll(flush, voiceOff).WaitAsync(TimeSpan.FromSeconds(3)); }
+        catch (Exception ex) { Log.write("ocultar: " + ex.Message); }
+    }
+
+    public async Task quitCore(TimeSpan wait)
+    {
+        if (!isConnected) return;
+        if (core.isMock)
+        {
+            await core.shutdown();
+            return;
+        }
+        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void onConnection(CoreConnection c)
+        {
+            if (c != CoreConnection.Connected) gone.TrySetResult();
+        }
+        core.connectionChanged += onConnection;
+        try
+        {
+            try { await core.shutdown(); }
+            catch (CoreException ex) { Log.write("encerrar core: " + ex.Message); }
+            if (core.connection == CoreConnection.Connected) await gone.Task.WaitAsync(wait);
+        }
+        catch (Exception ex)
+        {
+            Log.write("encerrar core: " + ex.Message);
+        }
+        finally
+        {
+            core.connectionChanged -= onConnection;
+        }
     }
 
     public void Dispose()

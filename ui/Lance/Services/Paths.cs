@@ -14,12 +14,33 @@ public static class Paths
     public static string logs => logDir ??= ensure(Path.Combine(localData, "logs"));
     static string videosRoot => Environment.GetEnvironmentVariable("LANCE_HOME") is { Length: > 0 } home ? Path.Combine(home, "Videos") : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
     public static string defaultClips => Path.Combine(videosRoot, "Lance");
-    public static string defaultRecordings => Path.Combine(defaultClips, "Gravacoes");
+    public static string defaultRecordings => legacy(defaultClips, "Gravacoes", "Recordings");
     public static string defaultBuffer => Path.Combine(localData, "buffer");
 
     public static string clipsDirectory(Config? config) => !string.IsNullOrWhiteSpace(config?.output.clipsDirectory) ? config!.output.clipsDirectory : !string.IsNullOrWhiteSpace(UiSettings.current.lastClipsDirectory) ? UiSettings.current.lastClipsDirectory : defaultClips;
     public static string recordingsDirectory(Config? config) => !string.IsNullOrWhiteSpace(config?.output.recordingsDirectory) ? config!.output.recordingsDirectory : !string.IsNullOrWhiteSpace(UiSettings.current.lastRecordingsDirectory) ? UiSettings.current.lastRecordingsDirectory : defaultRecordings;
-    public static string exportsDirectory(Config? config) => Path.Combine(clipsDirectory(config), "Exportados");
+    public static string exportsDirectory(Config? config) => legacy(clipsDirectory(config), "Exportados", "Exports");
+
+    public static string legacy(string root, string old, string fresh)
+    {
+        var o = Path.Combine(root, old);
+        return Directory.Exists(o) ? o : Path.Combine(root, fresh);
+    }
+
+    public static bool isUnder(string path, string dir)
+    {
+        if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(dir)) return false;
+        try
+        {
+            var p = Path.GetFullPath(path);
+            var d = Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir)) + Path.DirectorySeparatorChar;
+            return p.StartsWith(d, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
 
     public static void remember(Config config)
     {
@@ -51,9 +72,14 @@ public sealed class UiSettings
     public string lastPreset { get; set; } = "share";
     public double[]? windowBounds { get; set; }
     public bool maximized { get; set; }
+    public string backdrop { get; set; } = "mica";
+    public string closeAction { get; set; } = "ask";
+    public string lastSeenVersion { get; set; } = "";
+    public string language { get; set; } = "";
 
     static UiSettings? loaded;
-    static string file => Path.Combine(Paths.localData, "ui.json");
+    public static string file => Path.Combine(Paths.localData, "ui.json");
+    public static bool existedAtStart { get; private set; }
 
     public static UiSettings current => loaded ??= load();
 
@@ -61,7 +87,8 @@ public sealed class UiSettings
     {
         try
         {
-            if (File.Exists(file)) return JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(file), Json.options) ?? new UiSettings();
+            existedAtStart = File.Exists(file);
+            if (existedAtStart) return JsonSerializer.Deserialize<UiSettings>(File.ReadAllText(file), Json.options) ?? new UiSettings();
         }
         catch (Exception ex)
         {

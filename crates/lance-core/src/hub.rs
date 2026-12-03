@@ -1,3 +1,4 @@
+use crate::i18n::Msg;
 use crate::replay::ReplayBuffer;
 use crossbeam_channel::{Sender, TrySendError};
 use lance_mkv::{AudioTrackSpec, TrackSpec, VideoTrackSpec};
@@ -210,7 +211,7 @@ pub struct HubState {
     newestAudio: Vec<i64>,
     epochIds: VecDeque<(u32, Vec<String>)>,
     pushErrors: u64,
-    lastPushError: Option<(String, Instant)>,
+    lastPushError: Option<(Msg, Instant)>,
     pub videoPackets: u64,
     pub audioPackets: u64,
 }
@@ -300,7 +301,7 @@ impl HubState {
         if self.epochKey.is_some_and(|k| k.0 == generation) {
             if let Some(b) = self.buffer.as_mut() {
                 if let Err(e) = b.push(0, ptsHns, durationHns, keyframe, data) {
-                    self.pushFailed(format!("{e:#}"), "vídeo");
+                    self.pushFailed(format!("{e:#}"), "buffer.pushVideoFailed");
                 }
             }
         }
@@ -322,7 +323,7 @@ impl HubState {
         if self.epochKey.is_some_and(|k| k.1 == generation) {
             if let Some(b) = self.buffer.as_mut() {
                 if let Err(e) = b.push(track as u16 + 1, ptsHns, durationHns, true, data) {
-                    self.pushFailed(format!("{e:#}"), "áudio");
+                    self.pushFailed(format!("{e:#}"), "buffer.pushAudioFailed");
                 }
             }
         }
@@ -331,15 +332,15 @@ impl HubState {
         }
     }
 
-    fn pushFailed(&mut self, error: String, what: &str) {
+    fn pushFailed(&mut self, error: String, code: &'static str) {
         self.pushErrors += 1;
         if self.pushErrors.is_power_of_two() {
-            log::error!("buffer: falha ao guardar {what} ({} vez(es)): {error}", self.pushErrors);
+            log::error!("buffer: falha ao guardar ({code}, {} vez(es)): {error}", self.pushErrors);
         }
-        self.lastPushError = Some((format!("O buffer de replay não está guardando {what}: {error}"), Instant::now()));
+        self.lastPushError = Some((Msg::new(code).arg(error), Instant::now()));
     }
 
-    pub fn pushHealth(&self) -> Option<String> {
+    pub fn pushHealth(&self) -> Option<Msg> {
         self.lastPushError.as_ref().filter(|(_, t)| t.elapsed() < pushErrorWindow).map(|(m, _)| m.clone())
     }
 

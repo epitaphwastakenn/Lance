@@ -1,6 +1,6 @@
 use crossbeam_channel::{Receiver, unbounded};
 use lance_core::config::{ConfigStore, DefaultDirs};
-use lance_core::engine::{Engine, bufferStarting};
+use lance_core::engine::Engine;
 use lance_core::ipcserver::{EventBus, IpcServer};
 use lance_core::sounds::Sounds;
 use lance_ipc::{Config, events};
@@ -173,15 +173,49 @@ fn ipcEndToEnd() {
     bad.hotkeys[0].keys = "Alt+Xyz".into();
     let r = a.request(4, "setConfig", serde_json::to_value(&bad).unwrap());
     assert_eq!(r["ok"], false);
-    assert!(r["error"].as_str().unwrap().contains("Atalho inválido"), "{r}");
+    assert_eq!(r["errorCode"], "config.hotkeyInvalid", "{r}");
+    assert_eq!(r["error"], "Invalid shortcut: Unknown key \"Xyz\" in \"Alt+Xyz\"", "{r}");
+    assert_eq!(r["errorArgs"], json!(["Unknown key \"Xyz\" in \"Alt+Xyz\""]), "{r}");
+    let r = a.request(41, "clip", json!({ "seconds": 30 }));
+    assert_eq!(r["errorCode"], "buffer.starting", "{r}");
+    assert_eq!(r["error"], "The replay buffer is still starting", "{r}");
+
+    let mut pt = changed.clone();
+    pt.general.language = "pt-br".into();
+    let r = a.request(42, "setConfig", serde_json::to_value(&pt).unwrap());
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["result"]["general"]["language"], "pt-BR");
+    assert_eq!(b.event(events::configChanged)["general"]["language"], "pt-BR");
+    let r = a.request(43, "setConfig", serde_json::to_value(&bad).unwrap());
+    assert_eq!(r["errorCode"], "config.hotkeyInvalid", "{r}");
+    assert_eq!(r["error"], "Atalho inválido: Tecla desconhecida \"Xyz\" em \"Alt+Xyz\"", "{r}");
+
+    let missingId = r"\\.\DISPLAY97";
+    let mut missing = pt.clone();
+    missing.video.monitorId = missingId.into();
+    let r = a.request(44, "setConfig", serde_json::to_value(&missing).unwrap());
+    assert_eq!(r["ok"], true, "{r}");
+    let ev = b.event(events::error);
+    assert_eq!(ev["code"], "monitor.notConnected", "{ev}");
+    assert_eq!(ev["args"], json!([missingId]), "{ev}");
+    assert_eq!(ev["message"], format!("O monitor {missingId} não está conectado; a captura fica parada até ele voltar"), "{ev}");
+    assert_eq!(b.event(events::configChanged)["video"]["monitorId"], missingId);
+    let r = a.request(45, "setConfig", serde_json::to_value(&pt).unwrap());
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(b.event(events::configChanged)["video"]["monitorId"], "");
 
     a.send("isto não é json\n");
     let r = a.response(0);
     assert_eq!(r["ok"], false);
+    assert_eq!(r["errorCode"], "ipc.badRequest", "{r}");
+    assert!(r["error"].as_str().unwrap().starts_with("Requisição inválida"), "{r}");
     let r = a.request(5, "naoExiste", Value::Null);
     assert!(r["error"].as_str().unwrap().contains("Método desconhecido"));
+    assert_eq!(r["errorCode"], "ipc.unknownMethod");
+    assert_eq!(r["errorArgs"], json!(["naoExiste"]));
     let r = a.request(6, "clip", json!({ "seconds": 30 }));
-    assert_eq!(r["error"], bufferStarting);
+    assert_eq!(r["errorCode"], "buffer.starting", "{r}");
+    assert_eq!(r["error"], "O buffer de replay ainda está iniciando", "{r}");
     let r = a.request(7, "listMonitors", Value::Null);
     let monitors = r["result"].as_array().unwrap();
     assert!(!monitors.is_empty() && monitors[0]["primary"] == true, "{r}");
@@ -220,7 +254,7 @@ fn ipcEndToEnd() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let r = a.request(17, "clip", json!({ "seconds": 0 }));
-    assert_eq!(r["error"], bufferStarting);
+    assert_eq!(r["errorCode"], "buffer.starting", "{r}");
 
     let mut slow = connectRetry(&pipe);
     let r = slow.request(20, "subscribe", json!({ "status": false, "levels": true, "voice": false }));

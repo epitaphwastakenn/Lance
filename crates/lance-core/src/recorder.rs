@@ -1,4 +1,5 @@
 use crate::clip::{buildMeta, reserveName, title, writeSidecar};
+use crate::i18n::Msg;
 use crate::recovery::{journalPath, writeJournal};
 use crate::hub::RecMsg;
 use anyhow::Result;
@@ -14,8 +15,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 pub const channelSlots: usize = 8192;
-
-pub const noVideo: &str = "A gravação não capturou vídeo";
 
 pub type SegmentSink = Box<dyn Fn(ClipSaved) + Send>;
 
@@ -63,18 +62,18 @@ impl Segment {
         log::info!("gravação: segmento vazio descartado ({})", self.path.display());
     }
 
-    fn finish(mut self, trigger: Trigger) -> Result<Option<ClipSaved>, String> {
+    fn finish(mut self, trigger: Trigger) -> Result<Option<ClipSaved>, Msg> {
         if self.packets == 0 {
             self.discard();
             return Ok(None);
         }
-        let writer = self.writer.take().ok_or_else(|| "A gravação falhou".to_string())?;
-        let mut out = writer.finish().map_err(|e| format!("Não foi possível finalizar a gravação: {e:#}"))?;
-        out.flush().map_err(|e| format!("Não foi possível finalizar a gravação: {e}"))?;
+        let writer = self.writer.take().ok_or_else(|| Msg::new("recording.failed"))?;
+        let mut out = writer.finish().map_err(|e| Msg::new("recording.finishFailed").arg(format!("{e:#}")))?;
+        out.flush().map_err(|e| Msg::new("recording.finishFailed").arg(e))?;
         drop(out);
         let seconds = (self.last - self.first) as f64 / 1e7;
         let meta = buildMeta("recording", trigger, seconds, &self.tracks, &self.ids);
-        let sidecar = writeSidecar(&self.path, &meta).map_err(|e| format!("Não foi possível salvar os dados da gravação: {e:#}"))?;
+        let sidecar = writeSidecar(&self.path, &meta).map_err(|e| Msg::new("recording.sidecarFailed").arg(format!("{e:#}")))?;
         let _ = std::fs::remove_file(journalPath(&self.path));
         log::info!("gravação salva: {} ({:.1} s, {} pacotes)", self.path.display(), seconds, self.packets);
         Ok(Some(ClipSaved { path: self.path.to_string_lossy().into_owned(), sidecarPath: sidecar.to_string_lossy().into_owned(), seconds: meta.durationSeconds, trigger }))
@@ -85,9 +84,9 @@ pub struct Recorder {
     pub tx: Sender<RecMsg>,
     pub queued: Arc<AtomicU64>,
     pub path: Arc<Mutex<PathBuf>>,
-    pub error: Arc<Mutex<Option<String>>>,
+    pub error: Arc<Mutex<Option<Msg>>>,
     pub trigger: Trigger,
-    thread: Option<JoinHandle<Result<Finished, String>>>,
+    thread: Option<JoinHandle<Result<Finished, Msg>>>,
 }
 
 struct Loop {
@@ -96,12 +95,12 @@ struct Loop {
     dir: PathBuf,
     trigger: Trigger,
     path: Arc<Mutex<PathBuf>>,
-    error: Arc<Mutex<Option<String>>>,
+    error: Arc<Mutex<Option<Msg>>>,
     onSegment: SegmentSink,
 }
 
 impl Loop {
-    fn run(self, mut segment: Segment) -> Result<Finished, String> {
+    fn run(self, mut segment: Segment) -> Result<Finished, Msg> {
         let mut failed = false;
         let mut lastSaved: Option<ClipSaved> = None;
         while let Ok(msg) = self.rx.recv() {
@@ -113,7 +112,7 @@ impl Loop {
                     }
                     if let Err(e) = segment.write(track, ptsHns, durationHns, keyframe, &data) {
                         failed = true;
-                        let message = format!("Falha ao gravar {}: {e:#}", segment.path.display());
+                        let message = Msg::new("recording.segmentFailed").arg(segment.path.display()).arg(format!("{e:#}"));
                         log::error!("{message}");
                         *self.error.lock() = Some(message);
                     }
@@ -148,7 +147,7 @@ impl Loop {
         match (segment.finish(self.trigger)?, lastSaved) {
             (Some(saved), _) => Ok(Finished { saved, fresh: true }),
             (None, Some(saved)) => Ok(Finished { saved, fresh: false }),
-            (None, None) => Err(noVideo.into()),
+            (None, None) => Err(Msg::new("recording.noVideo")),
         }
     }
 }
@@ -173,12 +172,12 @@ impl Recorder {
         Ok(Self { tx, queued, path: shared, error, trigger, thread: Some(thread) })
     }
 
-    pub fn finish(mut self) -> Result<Finished, String> {
+    pub fn finish(mut self) -> Result<Finished, Msg> {
         let Recorder { tx, thread, .. } = &mut self;
         drop(std::mem::replace(tx, bounded(1).0));
         match thread.take().map(|t| t.join()) {
             Some(Ok(r)) => r,
-            _ => Err("A gravação terminou com erro interno".into()),
+            _ => Err(Msg::new("recording.internal")),
         }
     }
 }
@@ -239,7 +238,7 @@ mod tests {
     fn stopWithoutVideoIsAnError() {
         let dir = crate::util::testDir("rec-empty-stop");
         let (r, count) = start(&dir);
-        assert_eq!(r.finish().err().as_deref(), Some(noVideo));
+        assert_eq!(r.finish().err().map(|e| e.code), Some("recording.noVideo"));
         assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(files(&dir).is_empty(), "{:?}", files(&dir));
         let _ = std::fs::remove_dir_all(&dir);

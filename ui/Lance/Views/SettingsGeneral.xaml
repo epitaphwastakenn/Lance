@@ -4,11 +4,11 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:lc="clr-namespace:Lance.Controls">
     <StackPanel>
-        <TextBlock Text="Inicialização" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Iniciar com o Windows" description="O Lance Core abre em segundo plano quando você entra no Windows, com o buffer pronto para clipar." icon="Power24">
+        <TextBlock Text="{DynamicResource general.startup}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource general.startWithWindows}" description="{DynamicResource general.startWithWindows.desc}" icon="Power24">
             <ui:ToggleSwitch IsChecked="{Binding startWithWindows}" />
         </lc:SettingCard>
-        <lc:SettingCard header="Sons de aviso" description="Toca um som curto quando um clipe é salvo ou a gravação começa." icon="Alert24">
+        <lc:SettingCard header="{DynamicResource general.sounds}" description="{DynamicResource general.sounds.desc}" icon="Alert24">
             <StackPanel Orientation="Horizontal">
                 <Slider Minimum="0" Maximum="100" Value="{Binding soundVolume}" Width="160" VerticalAlignment="Center" IsMoveToPointEnabled="True" IsEnabled="{Binding playSounds}" />
                 <TextBlock Text="{Binding soundVolumeText}" Style="{StaticResource textTabular}" FontSize="13" Width="48" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
@@ -16,21 +16,58 @@
             </StackPanel>
         </lc:SettingCard>
 
-        <TextBlock Text="Pastas" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Clipes" description="{Binding clipsText}" icon="VideoClip24">
+        <TextBlock Text="{DynamicResource updates.section}" Style="{StaticResource textSection}" />
+        <Border x:Name="updateCard" DataContext="{Binding updates}" Background="{StaticResource cardBrush}" BorderBrush="{StaticResource cardStrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource cardRadius}" Margin="0,0,0,4">
+            <StackPanel>
+                <Grid MinHeight="44" Margin="16,12,16,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:SymbolIcon Symbol="ArrowSync24" FontSize="20" Foreground="{StaticResource text1Brush}" Margin="4,0,20,0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,24,0">
+                        <TextBlock Text="{Binding statusText}" Style="{StaticResource textBody}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding detailText}" Style="{StaticResource textCaption}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <lc:Spinner Width="16" Height="16" Margin="0,0,12,0" VerticalAlignment="Center" Visibility="{Binding isChecking, Converter={StaticResource boolToVisibility}}" />
+                        <Button Content="{DynamicResource updates.checkNow}" Command="{Binding checkCommand}" Style="{StaticResource plainButton}" />
+                        <Button Content="{Binding installText}" Command="{Binding installCommand}" Style="{StaticResource accentButton}" Margin="8,0,0,0" Visibility="{Binding showInstall, Converter={StaticResource boolToVisibility}}" />
+                    </StackPanel>
+                </Grid>
+                <StackPanel Margin="60,0,16,14" Visibility="{Binding hasFooter, Converter={StaticResource boolToVisibility}}">
+                    <ProgressBar Value="{Binding progress, Mode=OneWay}" Minimum="0" Maximum="1" Height="4" Margin="0,0,0,10" Visibility="{Binding showProgress, Converter={StaticResource boolToVisibility}}" />
+                    <StackPanel Orientation="Horizontal" Margin="-6,0,0,0">
+                        <Button Content="{DynamicResource updates.whatsNew}" Command="{Binding notesCommand}" Style="{StaticResource linkButton}" FontSize="13" Margin="0,0,8,0" Visibility="{Binding showNotes, Converter={StaticResource boolToVisibility}}" />
+                        <Button Content="{DynamicResource updates.releasePage}" Command="{Binding openPageCommand}" Style="{StaticResource linkButton}" FontSize="13" Margin="0,0,8,0" Visibility="{Binding hasPage, Converter={StaticResource boolToVisibility}}" />
+                        <Button Content="{DynamicResource updates.skip}" Command="{Binding skipCommand}" Style="{StaticResource linkButton}" FontSize="13" Visibility="{Binding showSkip, Converter={StaticResource boolToVisibility}}" />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+        <lc:SettingCard header="{DynamicResource updates.check}" description="{DynamicResource updates.check.desc}" icon="Globe24">
+            <ui:ToggleSwitch IsChecked="{Binding checkUpdates}" />
+        </lc:SettingCard>
+        <lc:SettingCard header="{DynamicResource updates.auto}" description="{DynamicResource updates.auto.desc}" icon="ArrowDownload24">
+            <ui:ToggleSwitch IsChecked="{Binding autoUpdates}" IsEnabled="{Binding checkUpdates}" />
+        </lc:SettingCard>
+
+        <TextBlock Text="{DynamicResource general.folders}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource general.clips}" description="{Binding clipsText}" icon="VideoClip24">
             <StackPanel Orientation="Horizontal">
-                <Button Content="Abrir" Command="{Binding openClipsCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" />
-                <Button Content="Alterar" Command="{Binding chooseClipsCommand}" Style="{StaticResource plainButton}" />
+                <Button Content="{DynamicResource common.open}" Command="{Binding openClipsCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" />
+                <Button Content="{DynamicResource common.change}" Command="{Binding chooseClipsCommand}" Style="{StaticResource plainButton}" />
             </StackPanel>
         </lc:SettingCard>
-        <lc:SettingCard header="Gravações" description="{Binding recordingsText}" icon="Video24">
+        <lc:SettingCard header="{DynamicResource general.recordings}" description="{Binding recordingsText}" icon="Video24">
             <StackPanel Orientation="Horizontal">
-                <Button Content="Abrir" Command="{Binding openRecordingsCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" />
-                <Button Content="Alterar" Command="{Binding chooseRecordingsCommand}" Style="{StaticResource plainButton}" />
+                <Button Content="{DynamicResource common.open}" Command="{Binding openRecordingsCommand}" Style="{StaticResource linkButton}" Margin="0,0,8,0" />
+                <Button Content="{DynamicResource common.change}" Command="{Binding chooseRecordingsCommand}" Style="{StaticResource plainButton}" />
             </StackPanel>
         </lc:SettingCard>
 
-        <TextBlock Text="Sobre" Style="{StaticResource textSection}" />
+        <TextBlock Text="{DynamicResource general.about}" Style="{StaticResource textSection}" />
         <Border Style="{StaticResource card}" Padding="0">
             <StackPanel>
                 <Grid Margin="20,16">
@@ -42,12 +79,12 @@
                     <Image Source="pack://application:,,,/Lance;component/Assets/lance.png" Width="40" Height="40" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality" />
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <TextBlock Text="{Binding versionText}" Style="{StaticResource textBodyStrong}" />
-                        <TextBlock Text="Clipes de jogo leves, com faixas de áudio separadas." Style="{StaticResource textCaption}" />
+                        <TextBlock Text="{DynamicResource general.tagline}" Style="{StaticResource textCaption}" />
                     </StackPanel>
                     <Button Grid.Column="2" Command="{Binding openLogsCommand}" Style="{StaticResource plainButton}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="DocumentText24" FontSize="16" Margin="0,0,8,0" />
-                            <TextBlock Text="Abrir registros" />
+                            <TextBlock Text="{DynamicResource general.openLogs}" />
                         </StackPanel>
                     </Button>
                 </Grid>

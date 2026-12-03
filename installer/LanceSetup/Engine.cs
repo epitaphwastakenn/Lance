@@ -12,8 +12,18 @@ namespace LanceSetup
     public sealed class InstallPlan
     {
         public string dir;
+        public bool startMenu = true;
         public bool desktop = true;
         public bool autostart = true;
+        public bool portable;
+
+        public static InstallPlan current(string dir, bool portableFlag)
+        {
+            var portable = Dirs.hasUninstaller(dir) ? false : Dirs.hasPortableUninstall(dir) || portableFlag;
+            if (portable != portableFlag) Log.write("modo " + (portable ? "portátil" : "instalado") + " detectado em " + dir + ", diferente do pedido");
+            if (portable) return new InstallPlan { dir = dir, portable = true, startMenu = false, desktop = false, autostart = false };
+            return new InstallPlan { dir = dir, startMenu = ShellLinks.pointsInto(ShellLinks.startMenuLink, dir), desktop = ShellLinks.pointsInto(ShellLinks.desktopLink, dir), autostart = Registration.runsFrom(dir) };
+        }
     }
 
     public sealed class InstallResult
@@ -37,29 +47,29 @@ namespace LanceSetup
             this.report = report ?? ((f, s, d) => { });
         }
 
-        public static string validate(string raw, long needed)
+        public static Msg validate(string raw, long needed)
         {
-            if (string.IsNullOrWhiteSpace(raw)) return "Escolha a pasta onde o Lance vai ficar.";
+            if (string.IsNullOrWhiteSpace(raw)) return new Msg("setup.dir.empty");
             var text = raw.Trim().Trim('"');
-            if (text.StartsWith("\\\\")) return "Escolha uma pasta num disco deste computador (pastas de rede não servem).";
-            if (text.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || text.IndexOfAny(new[] { '*', '?', '"', '<', '>', '|' }) >= 0 || !Path.IsPathRooted(text) || text.Length < 3 || text[1] != ':') return "Esse caminho não é válido. Use algo como C:\\Programas\\Lance.";
+            if (text.StartsWith("\\\\")) return new Msg("setup.dir.network");
+            if (text.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || text.IndexOfAny(new[] { '*', '?', '"', '<', '>', '|' }) >= 0 || !Path.IsPathRooted(text) || text.Length < 3 || text[1] != ':') return new Msg("setup.dir.invalid");
             string dir;
             try { dir = Dirs.full(text); }
-            catch (Exception) { return "Esse caminho não é válido. Use algo como C:\\Programas\\Lance."; }
-            if (TestMode.active && !Dirs.isInside(dir, TestMode.home)) return "Modo de teste: a pasta precisa ficar dentro de LANCE_HOME.";
-            if (!Dirs.isSafe(dir)) return "Essa é uma pasta do Windows ou do seu usuário. Escolha uma subpasta só para o Lance, por exemplo " + Path.Combine(dir, "Lance") + ".";
+            catch (Exception) { return new Msg("setup.dir.invalid"); }
+            if (TestMode.active && !Dirs.isInside(dir, TestMode.home)) return new Msg("setup.error.testHome");
+            if (!Dirs.isSafe(dir)) return new Msg("setup.dir.protected", Path.Combine(dir, "Lance"));
             foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetEnvironmentVariable("ProgramW6432") })
             {
-                if (!string.IsNullOrEmpty(root) && (Dirs.same(dir, root) || Dirs.isInside(dir, root))) return "Essa pasta precisa de permissão de administrador. Escolha uma pasta do seu usuário, como a sugerida.";
+                if (!string.IsNullOrEmpty(root) && (Dirs.same(dir, root) || Dirs.isInside(dir, root))) return new Msg("setup.dir.admin");
             }
-            if (File.Exists(dir)) return "Já existe um arquivo com esse nome. Escolha outra pasta.";
-            if (Directory.Exists(dir) && !Dirs.isEmpty(dir) && !Dirs.looksLikeLance(dir) && !canMerge(dir)) return "Essa pasta já tem outros arquivos e não é do Lance. Escolha uma pasta vazia ou nova.";
-            if (Dirs.isInside(SetupInfo.selfPath, dir)) return "O instalador está dentro dessa pasta. Rode o Lance-Setup.exe de outro lugar (por exemplo, Downloads).";
+            if (File.Exists(dir)) return new Msg("setup.dir.isFile");
+            if (Directory.Exists(dir) && !Dirs.isEmpty(dir) && !Dirs.looksLikeLance(dir) && !canMerge(dir)) return new Msg("setup.dir.notEmpty");
+            if (Dirs.isInside(SetupInfo.selfPath, dir)) return new Msg("setup.dir.selfInside");
             try
             {
                 var drive = new DriveInfo(Path.GetPathRoot(dir));
-                if (!drive.IsReady) return "O disco " + drive.Name + " não está disponível.";
-                if (needed > 0 && drive.AvailableFreeSpace < needed + (64L << 20)) return "Falta espaço no disco " + drive.Name.TrimEnd('\\') + ": o Lance precisa de " + SetupInfo.size(needed) + " e há " + SetupInfo.size(drive.AvailableFreeSpace) + " livres.";
+                if (!drive.IsReady) return new Msg("setup.dir.driveMissing", drive.Name);
+                if (needed > 0 && drive.AvailableFreeSpace < needed + (64L << 20)) return new Msg("setup.dir.space", drive.Name.TrimEnd('\\'), SetupInfo.size(needed), SetupInfo.size(drive.AvailableFreeSpace));
             }
             catch (Exception ex)
             {
@@ -90,16 +100,16 @@ namespace LanceSetup
             var parent = Path.GetDirectoryName(dir);
             var name = Path.GetFileName(dir);
             var hadOld = Directory.Exists(dir) && !Dirs.isEmpty(dir);
-            var oldItems = Dirs.same(Registration.registeredLocation() ?? "", dir) ? Registration.registeredItems() : null;
-            Log.write("instalando " + payload.version + " em " + dir + (hadOld ? " (atualização)" : "") + "; área de trabalho=" + plan.desktop + ", iniciar com o Windows=" + plan.autostart);
+            var oldItems = !plan.portable && Dirs.same(Registration.registeredLocation() ?? "", dir) ? Registration.registeredItems() : null;
+            Log.write("instalando " + payload.version + " em " + dir + (hadOld ? " (atualização)" : "") + (plan.portable ? "; portátil" : "; menu iniciar=" + plan.startMenu + ", área de trabalho=" + plan.desktop + ", iniciar com o Windows=" + plan.autostart));
 
-            report(0, "Verificando o pacote...", null);
-            payload.verify(f => report(f * 0.1, "Verificando o pacote...", null));
+            report(0, T.t("setup.status.verifying"), null);
+            payload.verify(f => report(f * 0.1, T.t("setup.status.verifying"), null));
 
             if (LanceProcesses.anyRunning(dir))
             {
-                report(0.1, "Fechando o Lance...", null);
-                if (!LanceProcesses.closeAll(dir, s => report(0.1, s, null))) throw new SetupError("Não consegui fechar o Lance que está rodando de " + dir + ". Feche pela bandeja (botão direito > Sair) e tente de novo.", ExitCodes.busy);
+                report(0.1, T.t("setup.status.closing"), null);
+                if (!LanceProcesses.closeAll(dir, s => report(0.1, s, null))) throw new SetupError(new Msg("setup.error.closeFailed", dir), ExitCodes.busy);
             }
 
             Directory.CreateDirectory(parent);
@@ -110,25 +120,35 @@ namespace LanceSetup
             var swapped = false;
             var carried = new List<string>();
             var stage = "arquivos";
-            var before = Snapshot.take();
+            var before = plan.portable ? null : Snapshot.take();
             try
             {
                 Directory.CreateDirectory(staging);
                 hide(staging);
-                var items = payload.extract(staging, (f, file) => report(0.1 + f * 0.75, "Copiando os arquivos...", file));
+                var items = payload.extract(staging, (f, file) => report(0.1 + f * 0.75, T.t("setup.status.copying"), file));
                 failPoint("extrair");
-                payload.writeUninstaller(Path.Combine(staging, Names.uninstallerExe));
-                if (!items.Contains(Names.uninstallerExe, StringComparer.OrdinalIgnoreCase)) items.Add(Names.uninstallerExe);
-                foreach (var portable in Names.portableUninstall)
+                var scripts = Names.portableUninstall.Concat(Names.legacyPortableUninstall).ToList();
+                var payloadHasScripts = scripts.Any(s => File.Exists(Path.Combine(staging, s)));
+                if (!plan.portable)
                 {
-                    var p = Path.Combine(staging, portable);
-                    if (File.Exists(p)) File.Delete(p);
-                    items.RemoveAll(i => string.Equals(i, portable, StringComparison.OrdinalIgnoreCase));
+                    payload.writeUninstaller(Path.Combine(staging, Names.uninstallerExe));
+                    if (!items.Contains(Names.uninstallerExe, StringComparer.OrdinalIgnoreCase)) items.Add(Names.uninstallerExe);
+                    foreach (var script in scripts)
+                    {
+                        var p = Path.Combine(staging, script);
+                        if (File.Exists(p)) File.Delete(p);
+                        items.RemoveAll(i => string.Equals(i, script, StringComparison.OrdinalIgnoreCase));
+                    }
                 }
 
-                report(0.86, "Trocando os arquivos...", null);
+                report(0.86, T.t("setup.status.swapping"), null);
                 if (Directory.Exists(dir))
                 {
+                    if (LanceProcesses.anyRunning(dir))
+                    {
+                        Log.write("o Lance abriu de novo durante a instalação; fechando antes da troca");
+                        if (!LanceProcesses.closeAll(dir, st => report(0.86, st, null))) throw new SetupError(new Msg("setup.error.closeFailed", dir), ExitCodes.busy);
+                    }
                     retry(() => Directory.Move(dir, backup), "mover a versão anterior");
                     movedOld = true;
                     hide(backup);
@@ -138,29 +158,39 @@ namespace LanceSetup
                 unhide(dir);
                 failPoint("trocar");
 
-                stage = "atalhos";
-                report(0.9, "Criando os atalhos...", null);
-                ShellLinks.create(ShellLinks.startMenuLink, dir);
-                if (plan.desktop) ShellLinks.create(ShellLinks.desktopLink, dir);
-                else ShellLinks.removeIfOurs(ShellLinks.desktopLink, dir);
-                stage = "inicialização";
-                if (plan.autostart) Registration.setRun(dir);
-                else Registration.removeRunIfOurs(dir);
+                if (plan.portable)
+                {
+                    if (movedOld && !payloadHasScripts) keepPortableScripts(backup, dir);
+                }
+                else
+                {
+                    stage = "atalhos";
+                    report(0.9, T.t("setup.status.shortcuts"), null);
+                    if (plan.startMenu) ShellLinks.create(ShellLinks.startMenuLink, dir);
+                    if (plan.desktop) ShellLinks.create(ShellLinks.desktopLink, dir);
+                    else ShellLinks.removeIfOurs(ShellLinks.desktopLink, dir);
+                    stage = "inicialização";
+                    if (plan.autostart) Registration.setRun(dir);
+                    else Registration.removeRunIfOurs(dir);
+                }
                 failPoint("atalhos");
 
                 stage = "registro";
-                report(0.95, "Registrando em Aplicativos do Windows...", null);
                 var bytes = Dirs.sizeOf(dir);
-                Registration.writeUninstall(dir, payload.version, bytes, items);
+                if (!plan.portable)
+                {
+                    report(0.95, T.t("setup.status.registering"), null);
+                    Registration.writeUninstall(dir, payload.version, bytes, items);
+                }
                 failPoint("registro");
 
                 stage = "arquivos";
                 if (movedOld) carryOver(backup, dir, items, oldItems, carried);
                 failPoint("manter");
 
-                report(0.98, "Limpando...", null);
+                report(0.98, T.t("setup.status.cleaning"), null);
                 if (movedOld && !Dirs.tryDelete(backup)) Log.write("a cópia anterior ficou em " + backup + " (sai na próxima instalação)");
-                report(1, "Pronto", null);
+                report(1, T.t("setup.status.done"), null);
                 Log.write("instalação concluída: " + items.Count + " itens, " + bytes / 1024 + " KB");
                 return new InstallResult { dir = dir, version = payload.version, upgraded = hadOld, bytes = bytes };
             }
@@ -168,7 +198,7 @@ namespace LanceSetup
             {
                 Log.error("instalação", ex);
                 var restored = rollback(dir, backup, movedOld, swapped, carried, before);
-                var message = (ex is SetupError ? ex.Message : friendly(ex, dir, stage)) + (restored ? " Nada foi alterado." : " Os detalhes estão em " + Names.logHint + ".");
+                var message = Msg.join(ex is SetupError se ? se.msg : friendly(ex, dir, stage), restored ? new Msg("setup.error.nothingChanged") : new Msg("setup.error.seeLog", Names.logHint));
                 if (ex is SetupError known) throw new SetupError(message, known.code);
                 throw new SetupError(message, ex);
             }
@@ -209,7 +239,7 @@ namespace LanceSetup
                     unhide(dir);
                     Log.write("versão anterior devolvida em " + dir);
                 }
-                if (swapped) before.restore(dir, movedOld && ok);
+                if (swapped && before != null) before.restore(dir, movedOld && ok);
             }
             catch (Exception ex)
             {
@@ -242,6 +272,18 @@ namespace LanceSetup
             }
         }
 
+        static void keepPortableScripts(string backup, string dir)
+        {
+            foreach (var script in Names.portableUninstall.Concat(Names.legacyPortableUninstall))
+            {
+                var from = Path.Combine(backup, script);
+                var to = Path.Combine(dir, script);
+                if (!File.Exists(from) || Dirs.exists(to)) continue;
+                File.Copy(from, to);
+                Log.write("mantido da cópia portátil anterior: " + script);
+            }
+        }
+
         static void cleanLeftovers(string parent, string name)
         {
             foreach (var pattern in new[] { name + ".instalando-*", name + ".anterior-*" })
@@ -256,23 +298,23 @@ namespace LanceSetup
 
         static void failPoint(string step)
         {
-            if (TestMode.failAt == step) throw new SetupError("Falha simulada no passo \"" + step + "\" (modo de teste).");
+            if (TestMode.failAt == step) throw new SetupError(new Msg("setup.error.simulated", step));
         }
 
-        public static string friendly(Exception ex, string dir, string stage)
+        public static Msg friendly(Exception ex, string dir, string stage)
         {
-            if (stage == "registro") return "Não consegui registrar o Lance em Aplicativos do Windows.";
-            if (stage == "inicialização") return "Não consegui ativar o Lance ao iniciar o Windows.";
-            if (stage == "atalhos") return "Não consegui criar os atalhos do Lance no Menu Iniciar ou na Área de Trabalho.";
-            if (ex is UnauthorizedAccessException) return "Sem permissão para gravar em " + dir + ". Escolha uma pasta do seu usuário, como a sugerida.";
+            if (stage == "registro") return new Msg("setup.fail.register");
+            if (stage == "inicialização") return new Msg("setup.fail.autostart");
+            if (stage == "atalhos") return new Msg("setup.fail.shortcuts");
+            if (ex is UnauthorizedAccessException) return new Msg("setup.fail.access", dir);
             if (ex is IOException io)
             {
                 var code = io.HResult & 0xFFFF;
-                if (code == 112 || code == 39) return "Acabou o espaço no disco durante a instalação.";
-                if (code == 32 || code == 33 || code == 5) return "Algum arquivo em " + dir + " está aberto em outro programa. Feche-o e tente de novo.";
+                if (code == 112 || code == 39) return new Msg("setup.fail.diskFull");
+                if (code == 32 || code == 33 || code == 5) return new Msg("setup.fail.inUse", dir);
             }
-            if (ex is InvalidDataException) return "O pacote do instalador está corrompido. Baixe o Lance-Setup.exe de novo.";
-            return "Erro inesperado: " + ex.Message;
+            if (ex is InvalidDataException) return new Msg("setup.fail.corrupt");
+            return new Msg("setup.error.unexpected", ex.Message);
         }
 
         static void retry(Action action, string what)
@@ -355,7 +397,7 @@ namespace LanceSetup
     {
         public bool complete;
         public List<string> leftovers = new List<string>();
-        public List<string> notes = new List<string>();
+        public List<Msg> notes = new List<Msg>();
         public string selfDeleteExe;
         public string selfDeleteDir;
     }
@@ -367,7 +409,7 @@ namespace LanceSetup
             if (!string.IsNullOrWhiteSpace(explicitDir)) return Dirs.full(explicitDir);
             var self = SetupInfo.selfPath;
             var selfDir = Path.GetDirectoryName(self);
-            if (string.Equals(Path.GetFileName(self), Names.uninstallerExe, StringComparison.OrdinalIgnoreCase) && Dirs.looksLikeLance(selfDir)) return Dirs.full(selfDir);
+            if (Names.isUninstallerName(Path.GetFileName(self)) && Dirs.looksLikeLance(selfDir)) return Dirs.full(selfDir);
             var registered = Registration.registeredLocation();
             if (!string.IsNullOrWhiteSpace(registered) && Directory.Exists(registered)) return Dirs.full(registered);
             return null;
@@ -378,31 +420,31 @@ namespace LanceSetup
             report = report ?? ((f, s, d) => { });
             var dir = plan.dir;
             var result = new UninstallResult();
-            if (string.IsNullOrEmpty(dir) || !Dirs.isSafe(dir) || !Dirs.looksLikeLance(dir)) throw new SetupError("Não encontrei uma instalação do Lance em " + (dir ?? "(nenhuma pasta)") + ".", ExitCodes.badTarget);
-            if (TestMode.active && !Dirs.isInside(dir, TestMode.home)) throw new SetupError("Modo de teste: a pasta precisa ficar dentro de LANCE_HOME.", ExitCodes.badTarget);
+            if (string.IsNullOrEmpty(dir) || !Dirs.isSafe(dir) || !Dirs.looksLikeLance(dir)) throw new SetupError(new Msg("setup.error.notFoundIn", (object)dir ?? new Msg("setup.error.noFolder")), ExitCodes.badTarget);
+            if (TestMode.active && !Dirs.isInside(dir, TestMode.home)) throw new SetupError(new Msg("setup.error.testHome"), ExitCodes.badTarget);
             Log.write("desinstalando de " + dir + "; apagar configurações=" + plan.deleteConfig + ", apagar clipes=" + plan.deleteClips);
 
             if (LanceProcesses.anyRunning(dir))
             {
-                report(0.05, "Fechando o Lance...", null);
-                if (!LanceProcesses.closeAll(dir, s => report(0.05, s, null))) throw new SetupError("Não consegui fechar o Lance que está rodando de " + dir + ". Feche pela bandeja (botão direito > Sair) e tente de novo.", ExitCodes.busy);
+                report(0.05, T.t("setup.status.closing"), null);
+                if (!LanceProcesses.closeAll(dir, s => report(0.05, s, null))) throw new SetupError(new Msg("setup.error.closeFailed", dir), ExitCodes.busy);
             }
 
-            report(0.2, "Removendo os atalhos e a inicialização com o Windows...", null);
+            report(0.2, T.t("setup.status.removingLinks"), null);
             ShellLinks.removeIfOurs(ShellLinks.startMenuLink, dir);
             ShellLinks.removeIfOurs(ShellLinks.desktopLink, dir);
             Registration.removeRunIfOurs(dir);
 
             var data = DataPaths.resolve();
-            var other = LanceProcesses.elsewhere(dir, TestMode.envDir("LANCE_HOME") == null, TestMode.envDir("LANCE_DATA") == null);
+            var other = LanceProcesses.elsewhere(dir, TestMode.home == null, TestMode.data == null);
             if (other != null)
             {
                 Log.write("outro Lance está aberto: " + other + "; dados compartilhados ficam");
-                result.notes.Add("Outro Lance está aberto (" + other + "). O buffer, os logs, o cache, as configurações e os clipes ficaram, porque ele usa os mesmos arquivos.");
+                result.notes.Add(new Msg("setup.note.otherOpen", other));
             }
             else
             {
-                report(0.3, "Apagando o buffer de replay, os logs e o cache...", data.local);
+                report(0.3, T.t("setup.status.removingData"), data.local);
                 if (!string.IsNullOrEmpty(data.bufferDir))
                 {
                     var n = removeFiles(data.bufferDir, "lance-*.chunk");
@@ -413,25 +455,25 @@ namespace LanceSetup
                 if (!Dirs.same(data.uiData, data.local)) removeTree(data.uiData, dir, result);
                 if (plan.deleteConfig)
                 {
-                    report(0.4, "Apagando as configurações...", data.roaming);
+                    report(0.4, T.t("setup.status.removingConfig"), data.roaming);
                     removeTree(data.roaming, dir, result);
                 }
-                else if (Directory.Exists(data.roaming)) result.notes.Add("As configurações ficaram em " + data.roaming + ".");
+                else if (Directory.Exists(data.roaming)) result.notes.Add(new Msg("setup.note.configKept", data.roaming));
                 if (plan.deleteClips)
                 {
-                    report(0.45, "Apagando os clipes e as gravações...", data.clipsDir);
+                    report(0.45, T.t("setup.status.removingClips"), data.clipsDir);
                     var n = 0;
-                    foreach (var d in new[] { data.clipsDir, data.recordingsDir }.Distinct(StringComparer.OrdinalIgnoreCase)) n += removeFiles(d, "Lance_*.mkv", "Lance_*.mp4", "Lance_*.lance.json");
-                    n += removeFiles(data.exportsDir, "*.mp4", "*.mkv");
+                    foreach (var d in new[] { data.clipsDir }.Concat(data.recordingsDirs).Distinct(StringComparer.OrdinalIgnoreCase)) n += removeFiles(d, "Lance_*.mkv", "Lance_*.mp4", "Lance_*.lance.json");
+                    foreach (var d in data.exportsDirs) n += removeFiles(d, "*.mp4", "*.mkv");
                     Log.write("apagados " + n + " arquivos de clipes, gravações e exportações");
-                    removeIfEmpty(data.exportsDir);
-                    removeIfEmpty(data.recordingsDir);
+                    foreach (var d in data.exportsDirs) removeIfEmpty(d);
+                    foreach (var d in data.recordingsDirs) removeIfEmpty(d);
                     removeIfEmpty(data.clipsDir);
                 }
-                else if (Directory.Exists(data.clipsDir)) result.notes.Add("Os clipes ficaram em " + data.clipsDir + ".");
+                else if (Directory.Exists(data.clipsDir)) result.notes.Add(new Msg("setup.note.clipsKept", data.clipsDir));
             }
 
-            report(0.6, "Apagando os arquivos do Lance...", dir);
+            report(0.6, T.t("setup.status.removingFiles"), dir);
             var self = SetupInfo.selfPath;
             var selfInside = Dirs.isInside(self, dir);
             var items = new HashSet<string>(Names.knownItems, StringComparer.OrdinalIgnoreCase);
@@ -444,7 +486,7 @@ namespace LanceSetup
                 var path = Path.Combine(dir, item);
                 if (selfInside && string.Equals(Path.GetFullPath(path), Path.GetFullPath(self), StringComparison.OrdinalIgnoreCase)) continue;
                 if (!Dirs.exists(path)) continue;
-                report(0.6 + 0.35 * k / list.Count, "Apagando os arquivos do Lance...", item);
+                report(0.6 + 0.35 * k / list.Count, T.t("setup.status.removingFiles"), item);
                 if (!Dirs.tryDelete(path)) result.leftovers.Add(path);
             }
 
@@ -467,11 +509,11 @@ namespace LanceSetup
                 if (extra.Count > 0)
                 {
                     Log.write("arquivos que não são do Lance ficaram em " + dir + ": " + string.Join(", ", extra));
-                    result.notes.Add("A pasta " + dir + " ficou porque tem arquivos que não são do Lance.");
+                    result.notes.Add(new Msg("setup.note.folderKept", dir));
                 }
             }
             else Log.write("não consegui apagar: " + string.Join("; ", result.leftovers));
-            report(1, "Pronto", null);
+            report(1, T.t("setup.status.done"), null);
             Log.write("desinstalação " + (result.complete ? "concluída" : "incompleta"));
             return result;
         }
@@ -485,7 +527,7 @@ namespace LanceSetup
                 return;
             }
             if (Dirs.tryDelete(path)) Log.write("apagado: " + path);
-            else result.notes.Add("Não consegui apagar " + path + " (algum arquivo está em uso).");
+            else result.notes.Add(new Msg("setup.note.cannotDelete", path));
         }
 
         static int removeFiles(string dir, params string[] patterns)

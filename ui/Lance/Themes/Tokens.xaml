@@ -32,6 +32,7 @@
 
     <SolidColorBrush x:Key="micaFallbackBrush" Color="{StaticResource micaFallbackColor}" />
     <SolidColorBrush x:Key="layerBrush" Color="#0BFFFFFF" />
+    <SolidColorBrush x:Key="acrylicLayerBrush" Color="#4D1C1C1E" />
     <SolidColorBrush x:Key="layerStrokeBrush" Color="#0FFFFFFF" />
     <SolidColorBrush x:Key="cardBrush" Color="#0DFFFFFF" />
     <SolidColorBrush x:Key="cardHoverBrush" Color="#15FFFFFF" />

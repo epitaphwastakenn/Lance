@@ -37,6 +37,7 @@ public sealed class EditorTrackVm : Observable, ITimelineTrack
     public int index { get; }
     public string id { get; }
     public string name { get; }
+    public bool fallbackName { get; init; }
 
     public static float gainOf(double db) => (float)Math.Pow(10, db / 20);
 
@@ -101,8 +102,15 @@ public sealed class EditorTrackVm : Observable, ITimelineTrack
         raise(nameof(peakText));
     }
 
-    public string lufsText => double.IsFinite(measuredLufs) ? Format.number(measuredLufs + volumeDb) + " LUFS" : measuring ? "Medindo" : "Silêncio";
-    public string peakText => double.IsFinite(measuredPeak) ? "pico " + Format.number(measuredPeak + volumeDb) + " dBTP" : "";
+    public string lufsText => double.IsFinite(measuredLufs) ? Format.number(measuredLufs + volumeDb) + " LUFS" : measuring ? Loc.t("editor.measuring") : Loc.t("editor.silence");
+    public string peakText => double.IsFinite(measuredPeak) ? Loc.f("editor.peak", Format.number(measuredPeak + volumeDb)) : "";
+
+    public void relocalize()
+    {
+        raise(nameof(lufsText));
+        raise(nameof(peakText));
+        raise(nameof(volumeText));
+    }
 }
 
 public sealed class EditorViewModel : Observable, IDisposable
@@ -224,8 +232,8 @@ public sealed class EditorViewModel : Observable, IDisposable
         }
     }
 
-    public string selectionText => Format.precise(trimIn) + "  até  " + Format.precise(effectiveOut);
-    public string selectionLength => Format.number(effectiveOut - trimIn, "0.0") + " s selecionados";
+    public string selectionText => Loc.f("editor.selection", Format.precise(trimIn), Format.precise(effectiveOut));
+    public string selectionLength => Loc.f("editor.selected", Format.number(effectiveOut - trimIn, "0.0"));
 
     public double viewStart { get; set => set(ref field, value); }
 
@@ -301,10 +309,10 @@ public sealed class EditorViewModel : Observable, IDisposable
         var ct = loadCts.Token;
         bool stale() => gen != loadGeneration || ct.IsCancellationRequested;
         path = clipPath;
-        title = Format.isDefaultName(Path.GetFileNameWithoutExtension(clipPath)) ? Format.friendlyDate(Format.parseClipName(Path.GetFileNameWithoutExtension(clipPath)) ?? File.GetCreationTime(clipPath)) : Path.GetFileNameWithoutExtension(clipPath);
+        title = titleFor(clipPath);
         isLoading = true;
         loadError = null;
-        statusText = "Abrindo o clipe";
+        setStatus("editor.opening");
         try
         {
             var info = await MediaProbe.probe(clipPath, ct);
@@ -317,9 +325,9 @@ public sealed class EditorViewModel : Observable, IDisposable
             {
                 var mt = meta?.tracks.FirstOrDefault(t => t.index == i);
                 var id = mt?.id is { Length: > 0 } x ? x : $"a{i}";
-                var name = mt?.name is { Length: > 0 } n ? n : info.audio[i].title is { Length: > 0 } tt ? tt : $"Faixa {i + 1}";
+                var name = mt?.name is { Length: > 0 } n ? n : info.audio[i].title is { Length: > 0 } tt ? tt : null;
                 var mix = meta?.mix.FirstOrDefault(m => m.trackId == id);
-                tracks.Add(new EditorTrackVm(this, i, id, name, mix?.volumeDb ?? 0, mix?.muted ?? false));
+                tracks.Add(new EditorTrackVm(this, i, id, name ?? Loc.f("tracks.numbered", i + 1), mix?.volumeDb ?? 0, mix?.muted ?? false) { fallbackName = name is null });
             }
             trimOut = duration;
             trimIn = 0;
@@ -333,9 +341,7 @@ public sealed class EditorViewModel : Observable, IDisposable
             raise(nameof(selectionLength));
             zoom = 1;
             position = trimIn;
-            var codec = info.videoCodec switch { "hevc" => "HEVC", "h264" => "H.264", "av1" => "AV1", var c => c.ToUpperInvariant() };
-            var trackWord = info.audio.Count == 1 ? "1 faixa de áudio" : $"{info.audio.Count} faixas de áudio";
-            subtitle = info.hasVideo ? $"{Format.resolution(info.width, info.height)}, {Math.Round(info.fps):0} fps, {codec}, {trackWord}" : trackWord;
+            subtitle = subtitleFor(info);
             if (info.hasVideo)
             {
                 video = new VideoDecoder(clipPath, info.width, info.height, info.fps, 960, duration);
@@ -345,7 +351,7 @@ public sealed class EditorViewModel : Observable, IDisposable
             }
             isLoaded = true;
             isLoading = false;
-            statusText = "Preparando o áudio";
+            setStatus("editor.preparingAudio");
             waveVersion++;
             cacheDir = Path.Combine(Paths.cache, cacheKey(clipPath) + "-" + gen);
             if (info.audio.Count > 0)
@@ -368,7 +374,7 @@ public sealed class EditorViewModel : Observable, IDisposable
             mixer = new MixerProvider(pcm, tracks.Select(t => t.channel).ToList()) { end = (long)(effectiveOut * PcmTrack.sampleRate) };
             audio = new AudioOutput(mixer);
             audioReady = true;
-            statusText = audio.hasDevice || pcm.Count == 0 ? "" : "Nenhuma saída de áudio disponível; a prévia toca sem som.";
+            setStatus(audio.hasDevice || pcm.Count == 0 ? null : "editor.noOutput");
             waveVersion++;
             CommandManager.InvalidateRequerySuggested();
             _ = measureTracks();
@@ -383,9 +389,55 @@ public sealed class EditorViewModel : Observable, IDisposable
             Log.write("editor: " + ex);
             loadError = ex.Message;
             isLoading = false;
-            statusText = "";
+            setStatus(null);
             Toasts.error(ex.Message);
         }
+    }
+
+    static string titleFor(string clipPath)
+    {
+        var name = Path.GetFileNameWithoutExtension(clipPath);
+        return Format.isDefaultName(name) ? Format.friendlyDate(Format.parseClipName(name) ?? File.GetCreationTime(clipPath)) : name;
+    }
+
+    static string subtitleFor(MediaInfo info)
+    {
+        var codec = info.videoCodec switch { "hevc" => "HEVC", "h264" => "H.264", "av1" => "AV1", var c => c.ToUpperInvariant() };
+        var trackWord = Loc.plural("plural.audioTrack", info.audio.Count);
+        return info.hasVideo ? $"{Format.resolution(info.width, info.height)}, {Math.Round(info.fps):0} fps, {codec}, {trackWord}" : trackWord;
+    }
+
+    string? statusKey;
+
+    void setStatus(string? key)
+    {
+        statusKey = key;
+        statusText = key is null ? "" : Loc.t(key);
+    }
+
+    LoudnessResult? mixResult;
+
+    void renderMix()
+    {
+        if (mixMeasuring)
+        {
+            mixLufsText = Loc.t("editor.measuring");
+            return;
+        }
+        if (mixResult is not { } r) return;
+        mixLufsText = r.valid ? Format.number(r.integrated) + " LUFS" : Loc.t("editor.silence");
+        mixPeakText = double.IsFinite(r.truePeak) ? Loc.f("editor.peak", Format.number(r.truePeak)) : "";
+    }
+
+    public void relocalize()
+    {
+        foreach (var t in tracks) t.relocalize();
+        raise(nameof(selectionText));
+        raise(nameof(selectionLength));
+        setStatus(statusKey);
+        renderMix();
+        if (!string.IsNullOrEmpty(path)) title = titleFor(path);
+        if (media is not null) subtitle = subtitleFor(media);
     }
 
     static string cacheKey(string p)
@@ -431,9 +483,12 @@ public sealed class EditorViewModel : Observable, IDisposable
         isLoaded = false;
         isLoading = false;
         path = "";
+        title = "";
+        subtitle = "";
         mixLufs = double.NegativeInfinity;
         mixLufsText = "";
         mixPeakText = "";
+        mixResult = null;
         dirty = false;
         stillActive = false;
         nextStill = null;
@@ -664,15 +719,15 @@ public sealed class EditorViewModel : Observable, IDisposable
         mixCts = new CancellationTokenSource();
         var ct = mixCts.Token;
         mixMeasuring = true;
-        mixLufsText = "Medindo";
+        renderMix();
         try
         {
             var r = await Loudness.mix(path, currentMix(), media.audio.Count, trimIn, effectiveOut, ct);
             if (ct.IsCancellationRequested) return null;
             mixLufs = r.integrated;
-            mixLufsText = r.valid ? Format.number(r.integrated) + " LUFS" : "Silêncio";
-            mixPeakText = double.IsFinite(r.truePeak) ? "pico " + Format.number(r.truePeak) + " dBTP" : "";
+            mixResult = r;
             mixMeasuring = false;
+            renderMix();
             return r;
         }
         catch (OperationCanceledException)
@@ -683,6 +738,7 @@ public sealed class EditorViewModel : Observable, IDisposable
         {
             Log.write("loudness mix: " + ex.Message);
             mixMeasuring = false;
+            mixResult = null;
             mixLufsText = "";
             return null;
         }
@@ -697,7 +753,7 @@ public sealed class EditorViewModel : Observable, IDisposable
             if (r is null) return;
             if (!r.valid)
             {
-                Toasts.error("Não há áudio audível para normalizar.");
+                Toasts.error(Loc.t("editor.nothingToNormalize"));
                 return;
             }
             var delta = -14 - r.integrated;
@@ -716,7 +772,7 @@ public sealed class EditorViewModel : Observable, IDisposable
         dirty = true;
         save();
         var final = await measureMix();
-        if (final?.valid == true) Toasts.info($"Mix ajustado para {Format.number(final.integrated)} LUFS.");
+        if (final?.valid == true) Toasts.info(Loc.f("editor.normalized", Format.number(final.integrated)));
     }
 
     async Task openExport()
@@ -738,11 +794,11 @@ public sealed class EditorViewModel : Observable, IDisposable
             var m = meta ?? new ClipMeta
             {
                 createdAt = (Format.parseClipName(Path.GetFileNameWithoutExtension(path)) ?? File.GetCreationTime(path)).ToString("yyyy-MM-ddTHH:mm:sszzz"),
-                kind = path.Contains("Gravacoes", StringComparison.OrdinalIgnoreCase) ? "recording" : "clip",
+                kind = Paths.isUnder(path, Paths.recordingsDirectory(shell.config)) ? "recording" : "clip",
                 durationSeconds = duration,
                 trigger = Trigger.Ui,
                 video = new ClipVideo { codec = media.videoCodec, width = media.width, height = media.height, fps = media.fps },
-                tracks = tracks.Select(t => new ClipTrack { index = t.index, id = t.id, name = t.name }).ToList()
+                tracks = tracks.Select(t => new ClipTrack { index = t.index, id = t.id, name = t.fallbackName ? "" : t.name }).ToList()
             };
             m.trim = trimIn <= 0.001 && effectiveOut >= duration - 0.001 ? null : new ClipTrim { inSeconds = Math.Round(trimIn, 3), outSeconds = Math.Round(effectiveOut, 3) };
             m.mix = tracks.Select(t => new ClipMix { trackId = t.id, volumeDb = (float)t.volumeDb, muted = t.muted }).ToList();
@@ -752,7 +808,7 @@ public sealed class EditorViewModel : Observable, IDisposable
         catch (Exception ex)
         {
             Log.write("sidecar: " + ex.Message);
-            Toasts.error("Não foi possível salvar o corte e o mix: " + ex.Message);
+            Toasts.error(Loc.f("editor.saveFailed", ex.Message));
         }
     }
 

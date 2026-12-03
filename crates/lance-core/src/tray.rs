@@ -1,3 +1,5 @@
+use crate::i18n::{Lang, Msg};
+use crate::updater::Ver;
 use crate::util::{copyToWide, wide};
 use anyhow::{Result, anyhow};
 use parking_lot::Mutex;
@@ -8,7 +10,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW, GWLP_USERDATA,
-    GetCursorPos, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, HICON, ICONINFO, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
+    GetCursorPos, GetMessageW, GetSystemMetrics, GetWindowLongPtrW, HICON, ICONINFO, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassExW, RegisterWindowMessageW,
     SM_CXSMICON, SetForegroundWindow, SetMenuDefaultItem, SetWindowLongPtrW, TPM_NONOTIFY, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenuEx, TranslateMessage, WM_APP,
     WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_ENDSESSION, WM_LBUTTONDBLCLK, WM_NCDESTROY, WM_NULL, WM_QUERYENDSESSION, WNDCLASSEXW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
 };
@@ -28,6 +30,7 @@ pub enum TrayCommand {
     ToggleRecording,
     ToggleVoice,
     ToggleBuffer,
+    InstallUpdate,
     Exit,
 }
 
@@ -36,6 +39,9 @@ pub struct TrayMenuState {
     pub recording: bool,
     pub voiceEnabled: bool,
     pub bufferEnabled: bool,
+    pub lang: Lang,
+    pub update: Option<Ver>,
+    pub updateBlocked: bool,
 }
 
 pub trait TrayHandler: Send + Sync {
@@ -48,21 +54,26 @@ pub struct MenuItem {
     pub id: usize,
     pub text: String,
     pub command: Option<TrayCommand>,
+    pub enabled: bool,
 }
 
 pub fn menuItems(state: TrayMenuState) -> Vec<MenuItem> {
-    let item = |id: usize, text: &str, c: TrayCommand| MenuItem { id, text: text.to_string(), command: Some(c) };
-    let separator = |id: usize| MenuItem { id, text: String::new(), command: None };
-    vec![
-        item(1, "Abrir Lance", TrayCommand::OpenUi),
-        item(2, "Clipar agora (2 min)", TrayCommand::ClipNow),
+    let item = |id: usize, code: &'static str, c: TrayCommand| MenuItem { id, text: Msg::new(code).text(state.lang), command: Some(c), enabled: true };
+    let separator = |id: usize| MenuItem { id, text: String::new(), command: None, enabled: true };
+    let mut items = vec![
+        item(1, "tray.open", TrayCommand::OpenUi),
+        item(2, "tray.clipNow", TrayCommand::ClipNow),
         separator(100),
-        item(3, if state.recording { "Parar gravação" } else { "Iniciar gravação" }, TrayCommand::ToggleRecording),
-        item(4, if state.voiceEnabled { "Voz: ligada" } else { "Voz: desligada" }, TrayCommand::ToggleVoice),
-        item(5, if state.bufferEnabled { "Pausar buffer" } else { "Retomar buffer" }, TrayCommand::ToggleBuffer),
-        separator(101),
-        item(6, "Sair", TrayCommand::Exit),
-    ]
+        item(3, if state.recording { "tray.stopRecording" } else { "tray.startRecording" }, TrayCommand::ToggleRecording),
+        item(4, if state.voiceEnabled { "tray.voiceOn" } else { "tray.voiceOff" }, TrayCommand::ToggleVoice),
+        item(5, if state.bufferEnabled { "tray.pauseBuffer" } else { "tray.resumeBuffer" }, TrayCommand::ToggleBuffer),
+    ];
+    if let Some(v) = state.update {
+        items.push(MenuItem { id: 7, text: Msg::new("tray.update").arg(v).text(state.lang), command: Some(TrayCommand::InstallUpdate), enabled: !state.updateBlocked });
+    }
+    items.push(separator(101));
+    items.push(item(6, "tray.exit", TrayCommand::Exit));
+    items
 }
 
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -250,7 +261,8 @@ fn showMenu(hwnd: HWND, state: &WindowState, x: i32, y: i32) {
                 let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             } else {
                 let t = wide(&it.text);
-                let _ = AppendMenuW(menu, MF_STRING, it.id, t.pcwstr());
+                let flags = if it.enabled { MF_STRING } else { MF_STRING | MF_GRAYED };
+                let _ = AppendMenuW(menu, flags, it.id, t.pcwstr());
             }
         }
         let _ = SetMenuDefaultItem(menu, 1, 0);
@@ -258,7 +270,7 @@ fn showMenu(hwnd: HWND, state: &WindowState, x: i32, y: i32) {
         let chosen = TrackPopupMenuEx(menu, (TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON).0, x, y, hwnd, None).0 as usize;
         let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
         let _ = DestroyMenu(menu);
-        if let Some(cmd) = items.iter().find(|i| i.id == chosen).and_then(|i| i.command) {
+        if let Some(cmd) = items.iter().find(|i| i.id == chosen && i.enabled).and_then(|i| i.command) {
             runCommand(hwnd, state, cmd);
         }
     }
@@ -362,7 +374,7 @@ impl Tray {
             let instance = GetModuleHandleW(None)?;
             let wc = WNDCLASSEXW { cbSize: size_of::<WNDCLASSEXW>() as u32, lpfnWndProc: Some(windowProc), hInstance: instance.into(), lpszClassName: className.pcwstr(), ..Default::default() };
             if RegisterClassExW(&wc) == 0 {
-                return Err(anyhow!("RegisterClassExW falhou: {}", windows::core::Error::from_thread()));
+                return Err(anyhow!("RegisterClassExW failed: {}", windows::core::Error::from_thread()));
             }
             let hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, className.pcwstr(), title.pcwstr(), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(instance.into()), None)?;
             let size = GetSystemMetrics(SM_CXSMICON).clamp(16, 64) as u32;
@@ -510,13 +522,31 @@ mod tests {
         unsafe { DestroyIcon(h).unwrap() };
     }
 
+    fn texts(state: TrayMenuState) -> Vec<String> {
+        menuItems(state).into_iter().filter(|i| i.command.is_some()).map(|i| i.text).collect()
+    }
+
     #[test]
     fn menuTextFollowsState() {
-        let a = menuItems(TrayMenuState { recording: false, voiceEnabled: true, bufferEnabled: true });
-        let texts: Vec<&str> = a.iter().filter(|i| i.command.is_some()).map(|i| i.text.as_str()).collect();
-        assert_eq!(texts, vec!["Abrir Lance", "Clipar agora (2 min)", "Iniciar gravação", "Voz: ligada", "Pausar buffer", "Sair"]);
-        let b = menuItems(TrayMenuState { recording: true, voiceEnabled: false, bufferEnabled: false });
-        let texts: Vec<&str> = b.iter().filter(|i| i.command.is_some()).map(|i| i.text.as_str()).collect();
-        assert_eq!(texts, vec!["Abrir Lance", "Clipar agora (2 min)", "Parar gravação", "Voz: desligada", "Retomar buffer", "Sair"]);
+        let idle = TrayMenuState { recording: false, voiceEnabled: true, bufferEnabled: true, lang: Lang::PtBr, update: None, updateBlocked: false };
+        let busy = TrayMenuState { recording: true, voiceEnabled: false, bufferEnabled: false, lang: Lang::PtBr, update: None, updateBlocked: false };
+        assert_eq!(texts(idle), vec!["Abrir Lance", "Clipar agora (2 min)", "Iniciar gravação", "Voz: ligada", "Pausar buffer", "Sair"]);
+        assert_eq!(texts(busy), vec!["Abrir Lance", "Clipar agora (2 min)", "Parar gravação", "Voz: desligada", "Retomar buffer", "Sair"]);
+        assert_eq!(texts(TrayMenuState { lang: Lang::En, ..idle }), vec!["Open Lance", "Clip now (2 min)", "Start recording", "Voice: on", "Pause buffer", "Exit"]);
+        assert_eq!(texts(TrayMenuState { lang: Lang::En, ..busy }), vec!["Open Lance", "Clip now (2 min)", "Stop recording", "Voice: off", "Resume buffer", "Exit"]);
+        assert_eq!(TrayMenuState::default().lang, Lang::En);
+        let ids: Vec<usize> = menuItems(idle).iter().map(|i| i.id).collect();
+        assert_eq!(ids, vec![1, 2, 100, 3, 4, 5, 101, 6]);
+        let update = TrayMenuState { update: Some(Ver::new(1, 2, 0)), ..idle };
+        assert_eq!(texts(update), vec!["Abrir Lance", "Clipar agora (2 min)", "Iniciar gravação", "Voz: ligada", "Pausar buffer", "Atualizar para 1.2.0", "Sair"]);
+        assert_eq!(texts(TrayMenuState { lang: Lang::En, ..update }), vec!["Open Lance", "Clip now (2 min)", "Start recording", "Voice: on", "Pause buffer", "Update to 1.2.0", "Exit"]);
+        let items = menuItems(update);
+        assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), vec![1, 2, 100, 3, 4, 5, 7, 101, 6]);
+        let item = items.iter().find(|i| i.id == 7).unwrap();
+        assert_eq!((item.command, item.enabled), (Some(TrayCommand::InstallUpdate), true));
+        let blocked = menuItems(TrayMenuState { updateBlocked: true, ..update });
+        assert!(!blocked.iter().find(|i| i.id == 7).unwrap().enabled);
+        assert!(blocked.iter().filter(|i| i.id != 7).all(|i| i.enabled));
+        assert!(menuItems(TrayMenuState { updateBlocked: true, ..idle }).iter().all(|i| i.id != 7));
     }
 }

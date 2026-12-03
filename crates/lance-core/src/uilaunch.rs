@@ -1,5 +1,5 @@
+use crate::i18n::Msg;
 use crate::paths;
-use anyhow::{Result, anyhow};
 use std::path::{Path, PathBuf};
 
 pub const uiExeName: &str = "Lance.exe";
@@ -77,10 +77,10 @@ pub fn findUi() -> Option<PathBuf> {
     found
 }
 
-pub fn launchUi() -> Result<PathBuf> {
-    let exe = findUi().ok_or_else(|| anyhow!("Não encontrei o {uiExeName}"))?;
+pub fn launchUi() -> Result<PathBuf, Msg> {
+    let exe = findUi().ok_or_else(|| Msg::new("ui.notFound").arg(uiExeName))?;
     let dir = exe.parent().map(|d| d.to_path_buf()).unwrap_or_else(paths::exeDir);
-    std::process::Command::new(&exe).current_dir(dir).spawn().map_err(|e| anyhow!("Não foi possível abrir {}: {e}", exe.display()))?;
+    std::process::Command::new(&exe).current_dir(dir).spawn().map_err(|e| Msg::new("ui.openFailed").arg(exe.display()).arg(e))?;
     log::info!("interface aberta: {}", exe.display());
     Ok(exe)
 }

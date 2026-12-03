@@ -1,0 +1,65 @@
+{
+  "url": "https://api.github.com/repos/epitaphwastakenn/Lance/releases/100",
+  "html_url": "https://github.com/epitaphwastakenn/Lance/releases/tag/v1.1.0-rc1",
+  "id": 100,
+  "author": {
+    "login": "ci",
+    "id": 1
+  },
+  "node_id": "RE_x",
+  "tag_name": "v1.1.0-rc1",
+  "target_commitish": "main",
+  "name": "Lance 1.1.0-rc1",
+  "draft": false,
+  "immutable": false,
+  "prerelease": false,
+  "created_at": "2026-12-10T11:40:00Z",
+  "published_at": "2026-12-10T12:00:00Z",
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/epitaphwastakenn/Lance/releases/assets/1",
+      "id": 1,
+      "name": "Lance-1.1.0-portable.zip",
+      "label": "",
+      "content_type": "application/zip",
+      "state": "uploaded",
+      "size": 99999,
+      "digest": "sha256:1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
+      "download_count": 3,
+      "created_at": "2026-12-10T11:50:00Z",
+      "updated_at": "2026-12-10T11:55:00Z",
+      "browser_download_url": "https://github.com/epitaphwastakenn/Lance/releases/download/v1.1.0/Lance-1.1.0-portable.zip"
+    },
+    {
+      "url": "https://api.github.com/repos/epitaphwastakenn/Lance/releases/assets/2",
+      "id": 2,
+      "name": "Lance-Setup.exe",
+      "label": "",
+      "content_type": "application/x-msdownload",
+      "state": "uploaded",
+      "size": 1234,
+      "digest": "sha256:4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+      "download_count": 7,
+      "created_at": "2026-12-10T11:50:00Z",
+      "updated_at": "2026-12-10T11:55:00Z",
+      "browser_download_url": "https://github.com/epitaphwastakenn/Lance/releases/download/v1.1.0/Lance-Setup.exe"
+    },
+    {
+      "url": "https://api.github.com/repos/epitaphwastakenn/Lance/releases/assets/3",
+      "id": 3,
+      "name": "SHA256SUMS.txt",
+      "label": "",
+      "content_type": "text/plain",
+      "state": "uploaded",
+      "size": 180,
+      "digest": null,
+      "download_count": 7,
+      "created_at": "2026-12-10T11:50:00Z",
+      "updated_at": "2026-12-10T11:55:00Z",
+      "browser_download_url": "https://github.com/epitaphwastakenn/Lance/releases/download/v1.1.0/SHA256SUMS.txt"
+    }
+  ],
+  "tarball_url": "https://api.github.com/repos/epitaphwastakenn/Lance/tarball/v1.1.0-rc1",
+  "zipball_url": "https://api.github.com/repos/epitaphwastakenn/Lance/zipball/v1.1.0-rc1",
+  "body": "### Added\n- Automatic updates from GitHub releases.\n\nSHA-256 checksums: SHA256SUMS.txt"
+}

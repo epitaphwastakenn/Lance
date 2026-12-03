@@ -5,7 +5,7 @@ mod engine;
 mod parse;
 mod vosk;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::Result;
 use crossbeam_channel::{RecvTimeoutError, Sender, bounded, unbounded};
 use detect::{Listener, SegEvent, Segmenter, frameLen, resolveAliases, vocabPhrase};
 use engine::{CalJob, CalMsg, MicOpener, Shared, Worker, calibrationTimeout, stateFromCode};
@@ -17,7 +17,8 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use vosk::Model;
 
-pub use parse::{VoiceCommand, maxClipSeconds, normalizeWord, parseCommand, stripAccents};
+pub use detect::{reasonText, setReason};
+pub use parse::{VoiceCommand, VoiceLang, maxClipSeconds, normalizeWord, parseCommand, parseCommandIn, stripAccents};
 
 const startWait: Duration = Duration::from_secs(2);
 const micWait: Duration = Duration::from_secs(4);
@@ -26,8 +27,54 @@ const micWait: Duration = Duration::from_secs(4);
 pub struct VoiceSettings {
     pub config: VoiceConfig,
     pub modelDir: PathBuf,
-    pub voskDir: PathBuf
+    pub voskDir: PathBuf,
+    pub language: VoiceLang
 }
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalibrationError {
+    EmptyWord,
+    Inactive,
+    Stopped,
+    Timeout,
+    NoMic,
+    Other(String)
+}
+
+impl CalibrationError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            CalibrationError::EmptyWord => "voice.calibrate.emptyWord",
+            CalibrationError::Inactive => "voice.calibrate.inactive",
+            CalibrationError::Stopped => "voice.calibrate.stopped",
+            CalibrationError::Timeout => "voice.calibrate.timeout",
+            CalibrationError::NoMic => "voice.calibrate.noMic",
+            CalibrationError::Other(_) => "voice.unavailable"
+        }
+    }
+
+    pub fn args(&self) -> Vec<String> {
+        match self {
+            CalibrationError::Other(detail) => vec![detail.clone()],
+            _ => Vec::new()
+        }
+    }
+}
+
+impl std::fmt::Display for CalibrationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CalibrationError::EmptyWord => f.write_str("Type the wake word."),
+            CalibrationError::Inactive => f.write_str("Speech recognition isn't running."),
+            CalibrationError::Stopped => f.write_str("Speech recognition was turned off."),
+            CalibrationError::Timeout => f.write_str("Timed out waiting for the word."),
+            CalibrationError::NoMic => f.write_str("Microphone unavailable."),
+            CalibrationError::Other(detail) => write!(f, "Speech recognition unavailable: {detail}")
+        }
+    }
+}
+
+impl std::error::Error for CalibrationError {}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceStats {
@@ -45,7 +92,8 @@ pub struct VoiceEngine {
     model: Arc<Model>,
     control: Sender<CalJob>,
     aliases: Vec<String>,
-    sensitivity: f32
+    sensitivity: f32,
+    language: VoiceLang
 }
 
 impl VoiceEngine {
@@ -55,12 +103,13 @@ impl VoiceEngine {
 
     pub(crate) fn startWith(settings: VoiceSettings, onCommand: CommandSink, onHeard: HeardSink, opener: MicOpener, readyWait: Duration, micTimeout: Duration) -> Result<Self> {
         let model = Model::load(&settings.voskDir, &settings.modelDir)?;
-        let aliases = resolveAliases(&model, &settings.config);
+        let language = settings.language;
+        let aliases = resolveAliases(&model, &settings.config, language);
         if aliases.is_empty() {
-            log::warn!("voice: nenhuma palavra de ativação utilizável; comandos de voz não serão aceitos");
+            log::warn!("voice: no usable wake word; voice commands will not be accepted");
         }
         let sensitivity = settings.config.sensitivity.clamp(0.0, 1.0);
-        let listener = Listener::new(&model, aliases.clone(), sensitivity)?;
+        let listener = Listener::new(&model, aliases.clone(), sensitivity, language)?;
         let shared = Arc::new(Shared::starting());
         let (control, controlRx) = unbounded();
         let worker = Worker {
@@ -76,9 +125,9 @@ impl VoiceEngine {
             micWait: micTimeout
         };
         let thread = std::thread::Builder::new().name("lance-voice".into()).spawn(move || worker.run())?;
-        let engine = VoiceEngine { shared, thread: Some(thread), model, control, aliases, sensitivity };
+        let engine = VoiceEngine { shared, thread: Some(thread), model, control, aliases, sensitivity, language };
         engine.shared.waitReady(readyWait);
-        log::info!("voice: iniciado, aliases {:?}, sensibilidade {:.2}", engine.aliases, engine.sensitivity);
+        log::info!("voice: started ({}), aliases {:?}, sensitivity {:.2}", language.tag(), engine.aliases, engine.sensitivity);
         Ok(engine)
     }
 
@@ -92,6 +141,10 @@ impl VoiceEngine {
 
     pub fn aliases(&self) -> &[String] {
         &self.aliases
+    }
+
+    pub fn language(&self) -> VoiceLang {
+        self.language
     }
 
     pub fn stats(&self) -> VoiceStats {
@@ -124,14 +177,14 @@ impl VoiceEngine {
         r
     }
 
-    pub fn calibrate(&self, word: &str, samples: u32, onProgress: &dyn Fn(CalibrationProgress)) -> Result<CalibrationResult> {
+    pub fn calibrate(&self, word: &str, samples: u32, onProgress: &dyn Fn(CalibrationProgress)) -> std::result::Result<CalibrationResult, CalibrationError> {
         let word = word.trim();
         if word.is_empty() {
-            bail!("Digite a palavra de ativação.");
+            return Err(CalibrationError::EmptyWord);
         }
         let total = samples.clamp(1, 10);
         let (tx, rx) = bounded(16);
-        self.control.send(CalJob { samples: total, reply: tx }).map_err(|_| anyhow!("O reconhecimento de voz não está ativo."))?;
+        self.control.send(CalJob { samples: total, reply: tx }).map_err(|_| CalibrationError::Inactive)?;
         if let Some(t) = self.thread.as_ref() {
             t.thread().unpark();
         }
@@ -146,15 +199,15 @@ impl VoiceEngine {
                     heard.push(text);
                     collected.push(s);
                 }
-                Ok(CalMsg::Failed(e)) => bail!(e),
-                Err(RecvTimeoutError::Disconnected) => bail!("O reconhecimento de voz foi desligado."),
-                Err(RecvTimeoutError::Timeout) => bail!("Tempo esgotado esperando a palavra.")
+                Ok(CalMsg::Failed(e)) => return Err(e),
+                Err(RecvTimeoutError::Disconnected) => return Err(CalibrationError::Stopped),
+                Err(RecvTimeoutError::Timeout) => return Err(CalibrationError::Timeout)
             }
         }
         onProgress(CalibrationProgress { sample: total, total, state: "processing".into(), heard: String::new() });
-        let aliases = finishCalibration(&self.model, word, &collected, self.sensitivity);
+        let aliases = finishCalibration(&self.model, word, &collected, self.sensitivity, self.language);
         onProgress(CalibrationProgress { sample: total, total, state: "done".into(), heard: aliases.join(", ") });
-        Ok(CalibrationResult { word: word.to_string(), aliases, heard })
+        Ok(CalibrationResult { word: word.to_string(), aliases, heard, language: self.language.tag().to_string() })
     }
 
     pub fn stop(self) {}
@@ -188,8 +241,8 @@ pub struct WavRecognizer {
 impl WavRecognizer {
     pub fn new(settings: &VoiceSettings) -> Result<Self> {
         let model = Model::load(&settings.voskDir, &settings.modelDir)?;
-        let aliases = resolveAliases(&model, &settings.config);
-        let listener = Listener::new(&model, aliases, settings.config.sensitivity.clamp(0.0, 1.0))?;
+        let aliases = resolveAliases(&model, &settings.config, settings.language);
+        let listener = Listener::new(&model, aliases, settings.config.sensitivity.clamp(0.0, 1.0), settings.language)?;
         Ok(WavRecognizer { listener, testMode: false })
     }
 
@@ -264,13 +317,17 @@ fn pickHeard(reports: Vec<UtteranceReport>) -> VoiceHeard {
     if let Some(r) = reports.iter().find(|r| r.heard.confidence > 0.0 && r.heard.command.is_some()) {
         return r.heard.clone();
     }
-    reports.into_iter().max_by_key(|r| r.heard.text.len()).map(|r| r.heard).unwrap_or(VoiceHeard { reason: Some("nada reconhecido".into()), ..Default::default() })
+    reports.into_iter().max_by_key(|r| r.heard.text.len()).map(|r| r.heard).unwrap_or_else(|| {
+        let mut heard = VoiceHeard::default();
+        setReason(&mut heard, "voice.reason.nothing", Vec::new());
+        heard
+    })
 }
 
-fn finishCalibration(model: &Arc<Model>, word: &str, samples: &[calib::SampleHeard], sensitivity: f32) -> Vec<String> {
+fn finishCalibration(model: &Arc<Model>, word: &str, samples: &[calib::SampleHeard], sensitivity: f32, lang: VoiceLang) -> Vec<String> {
     let (candidates, derived) = calib::calibrationCandidates(model, word, samples);
-    let scores = calib::scoreCandidates(model, &candidates, derived, samples, sensitivity.max(0.5));
-    log::info!("voice: calibração de '{word}': {:?}", scores.iter().map(|s| format!("{} vitórias {} acertos {}/{} conf {:.2}", s.word, s.wins, s.hits, samples.len(), s.meanConf)).collect::<Vec<_>>());
+    let scores = calib::scoreCandidates(model, &candidates, derived, samples, sensitivity.max(0.5), lang);
+    log::info!("voice: calibration of '{word}' ({}): {:?}", lang.tag(), scores.iter().map(|s| format!("{} wins {} hits {}/{} conf {:.2}", s.word, s.wins, s.hits, samples.len(), s.meanConf)).collect::<Vec<_>>());
     calib::chooseAliases(&scores, samples.len())
 }
 
@@ -300,8 +357,8 @@ pub fn calibrateFromWavs(settings: &VoiceSettings, word: &str, wavPaths: &[PathB
         }
     }
     let heard = collected.iter().map(sampleText).collect();
-    let aliases = finishCalibration(&model, word, &collected, settings.config.sensitivity);
-    Ok(CalibrationResult { word: word.to_string(), aliases, heard })
+    let aliases = finishCalibration(&model, word, &collected, settings.config.sensitivity, settings.language);
+    Ok(CalibrationResult { word: word.to_string(), aliases, heard, language: settings.language.tag().to_string() })
 }
 
 pub fn readWav16k(wavPath: &Path) -> Result<Vec<i16>> {
@@ -315,6 +372,7 @@ pub fn recognizeWav(settings: &VoiceSettings, wavPath: &Path) -> Result<VoiceHea
 #[cfg(test)]
 mod startTests {
     use super::*;
+    use anyhow::anyhow;
     use engine::MicSource;
 
     struct FakeMic {
@@ -345,7 +403,7 @@ mod startTests {
 
     fn settings() -> VoiceSettings {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("third_party");
-        VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("vosk-model"), voskDir: root.join("vosk") }
+        VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("vosk-model"), voskDir: root.join("vosk"), language: VoiceLang::PtBr }
     }
 
     fn slowMic(delay: Duration, samples: Vec<i16>) -> MicOpener {
@@ -358,14 +416,14 @@ mod startTests {
     }
 
     fn noMic() -> MicOpener {
-        Box::new(|_| Err(anyhow!("sem microfone")))
+        Box::new(|_| Err(anyhow!("no microphone")))
     }
 
     fn start(opener: MicOpener, readyWait: Duration, micTimeout: Duration) -> Arc<VoiceEngine> {
         Arc::new(VoiceEngine::startWith(settings(), Box::new(|_| {}), Box::new(|_| {}), opener, readyWait, micTimeout).unwrap())
     }
 
-    fn calibrateAsync(engine: &Arc<VoiceEngine>) -> crossbeam_channel::Receiver<(Result<CalibrationResult>, Instant)> {
+    fn calibrateAsync(engine: &Arc<VoiceEngine>) -> crossbeam_channel::Receiver<(std::result::Result<CalibrationResult, CalibrationError>, Instant)> {
         let (tx, rx) = bounded(1);
         let e = engine.clone();
         std::thread::spawn(move || {
@@ -398,7 +456,7 @@ mod startTests {
         assert!(e.stats().framesProcessed > 0);
         e.shared.stop.store(true, Ordering::Relaxed);
         let (r, _) = rx.recv_timeout(Duration::from_secs(5)).expect("calibração não terminou após parar");
-        assert_eq!(r.unwrap_err().to_string(), "O reconhecimento de voz foi desligado.");
+        assert_eq!(r.unwrap_err(), CalibrationError::Stopped);
     }
 
     #[test]
@@ -406,7 +464,7 @@ mod startTests {
         let e = start(noMic(), Duration::ZERO, Duration::from_millis(600));
         let t0 = Instant::now();
         let (r, at) = calibrateAsync(&e).recv_timeout(Duration::from_secs(10)).expect("calibração travou");
-        assert_eq!(r.unwrap_err().to_string(), "Microfone indisponível.");
+        assert_eq!(r.unwrap_err(), CalibrationError::NoMic);
         assert!(at.duration_since(t0) >= Duration::from_millis(500), "{:?}", at.duration_since(t0));
         assert_eq!(e.state(), VoiceState::Unavailable);
     }
@@ -436,7 +494,7 @@ mod seqTests {
     fn sequence() {
         let root = PathBuf::from(std::env::var("LANCE_ROOT").unwrap());
         let out = PathBuf::from(std::env::var("LANCE_OUT").unwrap());
-        let s = VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("third_party/vosk-model"), voskDir: root.join("third_party/vosk") };
+        let s = VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("third_party/vosk-model"), voskDir: root.join("third_party/vosk"), language: VoiceLang::PtBr };
         for test in [false, true] {
             let mut r = WavRecognizer::new(&s).unwrap();
             r.setTestMode(test);
@@ -460,7 +518,7 @@ mod seqTests {
     fn falseTriggers() {
         let root = PathBuf::from(std::env::var("LANCE_ROOT").unwrap());
         let out = PathBuf::from(std::env::var("LANCE_OUT").unwrap());
-        let s = VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("third_party/vosk-model"), voskDir: root.join("third_party/vosk") };
+        let s = VoiceSettings { config: VoiceConfig::default(), modelDir: root.join("third_party/vosk-model"), voskDir: root.join("third_party/vosk"), language: VoiceLang::PtBr };
         let wav = |name: &str| audio::readWav(&out.join(format!("{name}.wav"))).unwrap();
         let negatives = ["b01", "b02", "b03", "b06", "c02", "c03", "c07", "c10", "d01", "e01", "e02", "e05"];
         let positives = [("p01", "clip:300"), ("p02", "clipDefault"), ("p03", "clipDefault"), ("p04", "clip:30"), ("p05", "clip:120"), ("p06", "clip:90"), ("p07", "clip:150"), ("p08", "clip:30"), ("p09", "startRecording"), ("p10", "stopRecording"), ("p11", "clip:45"), ("p12", "clip:60"), ("p13", "clip:120"), ("p14", "startRecording"), ("p15", "stopRecording"), ("p16", "clip:30"), ("p17", "clip:600"), ("p18", "clip:25"), ("p19", "clip:1800"), ("p20", "stopRecording"), ("e03", "clip:30"), ("e04", "clip:300"), ("e06", "clipDefault")];
@@ -472,7 +530,7 @@ mod seqTests {
             let samples = wav(name);
             for (kind, (got, heard)) in [("novo", accepted(&mut WavRecognizer::new(&s).unwrap(), &samples)), ("reusado", accepted(&mut reused, &samples))] {
                 if got != want.iter().cloned().collect::<Vec<_>>() {
-                    let list = if want.is_some() && got.is_empty() && heard.contains("confiança baixa na palavra de ativação (0.5") { &mut borderline } else { &mut failures };
+                    let list = if want.is_some() && got.is_empty() && heard.contains("low confidence in the wake word (0.5") { &mut borderline } else { &mut failures };
                     list.push(format!("{name} {kind}: {got:?} != {want:?}; {heard}"));
                 }
             }
@@ -490,5 +548,76 @@ mod seqTests {
         println!("limítrofes: {borderline:#?}");
         assert!(failures.is_empty(), "{failures:#?}");
         assert!(borderline.len() <= 1, "{borderline:#?}");
+    }
+}
+
+#[cfg(test)]
+mod modelTests {
+    use super::*;
+
+    fn root() -> PathBuf {
+        PathBuf::from(std::env::var("LANCE_ROOT").unwrap()).join("third_party")
+    }
+
+    fn settingsIn(lang: VoiceLang) -> VoiceSettings {
+        let model = match lang {
+            VoiceLang::PtBr => "vosk-model",
+            VoiceLang::En => "vosk-model-en"
+        };
+        VoiceSettings { config: VoiceConfig::default(), modelDir: root().join(model), voskDir: root().join("vosk"), language: lang }
+    }
+
+    #[test]
+    #[ignore]
+    fn englishGrammarKeepsTheCommandWords() {
+        let s = settingsIn(VoiceLang::En);
+        let model = Model::load(&s.voskDir, &s.modelDir).unwrap();
+        let kept = detect::grammarWords(&model, &["jarvis".to_string()], VoiceLang::En);
+        let dropped: Vec<&str> = parse::grammarVocabulary(VoiceLang::En).into_iter().filter(|w| !kept.iter().any(|k| k == w)).collect();
+        println!("kept {} words, dropped {dropped:?}", kept.len());
+        let must = "jarvis clip save capture grab record start begin stop end finish recording second seconds minute minutes hour hours half and a an the last that this it one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred";
+        for w in must.split_whitespace() {
+            assert!(kept.iter().any(|k| k == w), "missing {w}");
+        }
+        let aliases = calib::timingTests::aliasesIn(&model, "Jarvis", VoiceLang::En);
+        println!("en aliases for Jarvis without calibration: {aliases:?}");
+        assert_eq!(aliases.first().map(String::as_str), Some("jarvis"));
+        assert_eq!(resolveAliases(&model, &s.config, VoiceLang::En), vec!["jarvis".to_string()]);
+    }
+
+    #[test]
+    #[ignore]
+    fn synthesizedPhrases() {
+        let dir = PathBuf::from(std::env::var("LANCE_OUT").unwrap());
+        let lang = VoiceLang::parse(&std::env::var("LANCE_LANG").unwrap_or_else(|_| "en".into()));
+        let s = settingsIn(lang);
+        let cases = std::fs::read_to_string(dir.join("cases.tsv")).unwrap().trim_start_matches('\u{feff}').to_string();
+        let mut reused = WavRecognizer::new(&s).unwrap();
+        let (mut positives, mut hits, mut falseAccepts) = (0, 0, Vec::new());
+        let mut misses = Vec::new();
+        for line in cases.lines().filter(|l| !l.trim().is_empty()) {
+            let f: Vec<&str> = line.split('\t').collect();
+            let (name, want, text) = (f[0], f[1], f[2]);
+            let samples = audio::readWav(&dir.join(format!("{name}.wav"))).unwrap();
+            let fresh = pickHeard(WavRecognizer::new(&s).unwrap().recognizeSamples(&samples));
+            let again = pickHeard(reused.recognizeSamples(&samples));
+            let got = |h: &VoiceHeard| if h.accepted { h.command.clone().unwrap_or_default() } else { "-".to_string() };
+            println!("{name}\twant={want}\tgot={}/{}\tconf={:.2}\treason={:?}\theard='{}'\tsaid='{text}'", got(&fresh), got(&again), fresh.confidence, fresh.reasonCode, fresh.text);
+            if want == "-" {
+                if fresh.accepted || again.accepted {
+                    falseAccepts.push(format!("{name} '{text}' -> {} / {}", got(&fresh), got(&again)));
+                }
+                continue;
+            }
+            positives += 1;
+            if got(&fresh) == want && got(&again) == want {
+                hits += 1;
+            } else {
+                misses.push(format!("{name} '{text}' heard '{}' -> {} / {} {:?}", fresh.text, got(&fresh), got(&again), fresh.reason));
+            }
+        }
+        println!("{}: {hits}/{positives} positives, {} false accepts; misses {misses:#?}", lang.tag(), falseAccepts.len());
+        assert!(falseAccepts.is_empty(), "{falseAccepts:#?}");
+        assert!(hits * 10 >= positives * 8, "{hits}/{positives}: {misses:#?}");
     }
 }

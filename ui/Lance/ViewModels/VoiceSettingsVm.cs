@@ -21,9 +21,9 @@ public sealed class WakeWordVm : Observable
     public ICommand calibrateCommand { get; }
     public ICommand removeCommand { get; }
     public string text => word.word;
-    public List<string> aliases => word.aliases;
-    public bool needsCalibration => word.aliases.Count == 0;
-    public string aliasText => word.aliases.Count == 0 ? "Ainda não calibrada. O Lance não sabe como o modelo ouve essa palavra." : "O modelo ouve como";
+    public List<string> aliases => word.aliasesFor(owner.language);
+    public bool needsCalibration => aliases.Count == 0;
+    public string aliasText => Loc.t(needsCalibration ? "voice.notCalibrated" : "voice.heardAs");
 
     public void refresh()
     {
@@ -56,6 +56,7 @@ public sealed class VoiceSettingsVm : Observable
         if (c.voice.defaultClipSeconds > 0 && !lengths.Contains(c.voice.defaultClipSeconds)) lengths.Add(c.voice.defaultClipSeconds);
         lengths.Sort();
         defaultLength = new ChoiceGroup(lengths.Select(x => (Format.span(x), (object)x, (string?)null)), c.voice.defaultClipSeconds, x => { c.voice.defaultClipSeconds = (int)x; raise(nameof(examples)); owner.changed(); });
+        languageOptions = [new LanguageOption("", Loc.f("voice.language.followApp", Loc.nameOf(c.general.language))), .. Loc.languages.Select(l => new LanguageOption(l.tag, l.name))];
         addWordCommand = new AsyncCommand(addWord, () => newWord.Trim().Length > 1);
         clearHeardCommand = new Command(() => heard.Clear());
     }
@@ -67,6 +68,37 @@ public sealed class VoiceSettingsVm : Observable
     public ICommand clearHeardCommand { get; }
     public string newWord { get; set => set(ref field, value); } = "";
     public string? wordMessage { get; set => set(ref field, value); }
+    public List<LanguageOption> languageOptions { get; }
+    public string language => VoiceLanguage.effective(c);
+    public string defaultLengthText => Loc.f("voice.defaultLength.desc", VoiceLanguage.phrase(language, "short"));
+
+    public LanguageOption selectedLanguage
+    {
+        get
+        {
+            var tag = string.IsNullOrWhiteSpace(c.voice.language) ? "" : Loc.normalize(c.voice.language);
+            return languageOptions.First(o => o.tag == tag);
+        }
+        set
+        {
+            if (value is null || value.tag == selectedLanguage.tag) return;
+            c.voice.language = value.tag;
+            raise(nameof(selectedLanguage));
+            raise(nameof(language));
+            raise(nameof(examples));
+            raise(nameof(defaultLengthText));
+            foreach (var w in words) w.refresh();
+            owner.changed();
+        }
+    }
+
+    public void carryFrom(VoiceSettingsVm? previous)
+    {
+        if (previous is null) return;
+        testOn = previous.testOn;
+        lastTest = previous.lastTest;
+        raise(nameof(testing));
+    }
 
     public bool enabled
     {
@@ -94,12 +126,12 @@ public sealed class VoiceSettingsVm : Observable
         }
     }
 
-    public string sensitivityText => c.voice.sensitivity switch
+    public string sensitivityText => Loc.t(c.voice.sensitivity switch
     {
-        < 0.45f => "Tolerante: aceita palavras ditas com menos clareza",
-        < 0.7f => "Equilibrada",
-        _ => "Rigorosa: só aceita quando tem certeza"
-    } + $" ({Format.number(c.voice.sensitivity, "0.00")})";
+        < 0.45f => "voice.sensitivity.lenient",
+        < 0.7f => "voice.sensitivity.balanced",
+        _ => "voice.sensitivity.strict"
+    }) + $" ({Format.number(c.voice.sensitivity, "0.00")})";
 
     public bool confirmationSound
     {
@@ -113,7 +145,7 @@ public sealed class VoiceSettingsVm : Observable
         }
     }
 
-    public List<DeviceOption> micOptions { get; private set => set(ref field, value); } = [new DeviceOption { id = null, name = "Padrão do Windows" }];
+    public List<DeviceOption> micOptions { get; private set => set(ref field, value); } = [new DeviceOption { id = null, name = Loc.t("common.windowsDefault") }];
 
     public DeviceOption? selectedMic
     {
@@ -129,31 +161,25 @@ public sealed class VoiceSettingsVm : Observable
     public void setDevices(List<AudioDeviceInfo> devices)
     {
         syncing = true;
-        var options = new List<DeviceOption> { new() { id = null, name = "Padrão do Windows" } };
+        var options = new List<DeviceOption> { new() { id = null, name = Loc.t("common.windowsDefault") } };
         options.AddRange(devices.Where(d => d.flow == DeviceFlow.Capture).Select(d => new DeviceOption { id = d.id, name = d.name }));
         micOptions = options;
         selectedMic = options.FirstOrDefault(o => o.id == c.voice.micDeviceId) ?? options[0];
         syncing = false;
     }
 
-    string wake => c.voice.wakeWords.FirstOrDefault()?.word ?? "Jarvis";
+    public List<string> examples => VoiceLanguage.examples(c);
 
-    public List<string> examples =>
-    [
-        $"{wake}, clipa os últimos 2 minutos",
-        $"{wake}, salva os últimos 30 segundos",
-        $"{wake}, clipa isso (salva {Format.spanLong(c.voice.defaultClipSeconds)})",
-        $"{wake}, clipa até 5 minutos atrás",
-        $"{wake}, começa a gravar",
-        $"{wake}, para a gravação"
-    ];
+    bool testOn;
 
     public bool testing
     {
-        get;
+        get => testOn;
         set
         {
-            if (!set(ref field, value)) return;
+            if (testOn == value) return;
+            testOn = value;
+            raise(nameof(testing));
             lastTest = setTest(value);
         }
     }
@@ -175,16 +201,17 @@ public sealed class VoiceSettingsVm : Observable
         }
         catch (Exception ex)
         {
-            if (on) Toasts.error(ex.Message);
+            if (on) Toasts.error(Loc.error(ex));
         }
     }
 
     public void onHeard(VoiceHeard h)
     {
         if (!testing) return;
-        var understood = h.accepted || h.command is not null && h.reason == "modo de teste";
-        var detail = understood ? "Entendi: " + Friendly.command(h.command) : h.reason is { Length: > 0 } r ? char.ToUpper(r[0]) + r[1..] : "Ignorado";
-        heard.Insert(0, new HeardVm { text = h.text.Length > 0 ? h.text : "(nada reconhecido)", detail = detail + $", confiança {Format.number(h.confidence * 100, "0")} %", accepted = understood, time = DateTime.Now.ToString("HH:mm:ss") });
+        var understood = h.accepted || h.command is not null && h.reasonCode is "voice.reason.testMode" or "testMode";
+        var detail = understood ? Loc.f("voice.understood", Friendly.command(h.command)) : h.reason is { Length: > 0 } r ? char.ToUpper(r[0]) + r[1..] : Loc.t("voice.ignored");
+        var confidence = Format.percent(Format.number(h.confidence * 100, "0"));
+        heard.Insert(0, new HeardVm { text = h.text.Length > 0 ? h.text : Loc.t("voice.nothing"), detail = Loc.f("voice.confidence", detail, confidence), accepted = understood, time = DateTime.Now.ToString("HH:mm:ss") });
         while (heard.Count > 6) heard.RemoveAt(heard.Count - 1);
     }
 
@@ -193,7 +220,7 @@ public sealed class VoiceSettingsVm : Observable
         var w = newWord.Trim();
         if (words.Any(x => x.text.Equals(w, StringComparison.OrdinalIgnoreCase)))
         {
-            wordMessage = "Essa palavra já está na lista.";
+            wordMessage = Loc.t("voice.wordExists");
             return;
         }
         var aliases = new List<string>();
@@ -205,12 +232,13 @@ public sealed class VoiceSettingsVm : Observable
         catch (Exception)
         {
         }
-        var ww = new WakeWord { word = w, aliases = aliases };
+        var ww = new WakeWord { word = w };
+        setAliases(ww, language, aliases);
         c.voice.wakeWords.Add(ww);
         var vm = new WakeWordVm(this, ww);
         words.Add(vm);
         newWord = "";
-        wordMessage = aliases.Count > 0 ? null : $"O modelo de voz não conhece “{w}”. Calibre para descobrir como ele ouve essa palavra.";
+        wordMessage = aliases.Count > 0 ? null : Loc.f("voice.unknownWord", w);
         owner.changed();
         if (aliases.Count == 0) await calibrate(vm);
     }
@@ -227,15 +255,21 @@ public sealed class VoiceSettingsVm : Observable
     {
         testing = false;
         var text = vm.text;
-        var dialog = new CalibrationVm(owner.core, text);
+        var dialog = new CalibrationVm(owner.core, text, language);
         if (!await owner.shellVm.showDialog(dialog) || dialog.aliases.Count == 0) return;
         var target = owner.working?.voice.wakeWords.FirstOrDefault(w => w.word.Equals(text, StringComparison.OrdinalIgnoreCase));
         if (target is null) return;
-        target.aliases = dialog.aliases.ToList();
+        setAliases(target, dialog.resultLanguage, dialog.aliases.ToList());
         var live = owner.voice ?? this;
         live.words.FirstOrDefault(x => x.text.Equals(text, StringComparison.OrdinalIgnoreCase))?.refresh();
         live.wordMessage = null;
         owner.changed();
+    }
+
+    static void setAliases(WakeWord w, string language, List<string> aliases)
+    {
+        if (Loc.normalize(language) == Loc.english) w.aliasesEn = aliases;
+        else w.aliases = aliases;
     }
 }
 
@@ -256,22 +290,33 @@ public sealed class CalibrationVm : DialogVm
     readonly Core.ICoreClient core;
     public const int sampleCount = 3;
 
-    public CalibrationVm(Core.ICoreClient core, string word)
+    public CalibrationVm(Core.ICoreClient core, string word, string language)
     {
         this.core = core;
         this.word = word;
+        this.language = Loc.normalize(language);
+        resultLanguage = this.language;
         steps = Enumerable.Range(1, sampleCount).Select(i => new CalibrationStep { number = i }).ToList();
         startCommand = new AsyncCommand(start, () => stage is CalibrationStage.Intro or CalibrationStage.Failed);
         saveCommand = new Command(() => close(true), () => stage == CalibrationStage.Done && aliases.Count > 0);
     }
 
     public string word { get; }
+    public string language { get; }
+    public string resultLanguage { get; private set; }
     public List<CalibrationStep> steps { get; }
     public ICommand startCommand { get; }
     public ICommand saveCommand { get; }
     public List<string> aliases { get; private set => set(ref field, value); } = new();
-    public string instruction { get; private set => set(ref field, value); } = "";
+    string instructionKey = "";
+    public string instruction => instructionKey.Length == 0 ? "" : Loc.f(instructionKey, word);
     public string? error { get; private set => set(ref field, value); }
+
+    void instruct(string key)
+    {
+        instructionKey = key;
+        raise(nameof(instruction));
+    }
 
     public CalibrationStage stage
     {
@@ -293,7 +338,7 @@ public sealed class CalibrationVm : DialogVm
     public bool isDone => stage == CalibrationStage.Done;
     public bool isFailed => stage == CalibrationStage.Failed;
     public int stepNumber => stage switch { CalibrationStage.Intro => 1, CalibrationStage.Listening => 2, _ => 3 };
-    public string sayText => $"Diga “{word}”";
+    public string sayText => Loc.f("calibrate.say", word);
 
     void onProgress(CalibrationProgress p)
     {
@@ -305,7 +350,7 @@ public sealed class CalibrationVm : DialogVm
         if (step is null) return;
         step.state = p.state == "heard" ? "heard" : "listening";
         if (p.heard.Length > 0) step.heard = p.heard;
-        instruction = p.state == "heard" ? (p.sample < p.total ? "Ótimo. Mais uma vez, no seu tom normal." : "Analisando") : $"Fale “{word}” agora, como você falaria no meio do jogo.";
+        instruct(p.state == "heard" ? (p.sample < p.total ? "calibrate.next" : "calibrate.analyzing") : "calibrate.speakNow");
     }
 
     async Task start()
@@ -317,20 +362,21 @@ public sealed class CalibrationVm : DialogVm
             s.heard = "";
         }
         stage = CalibrationStage.Listening;
-        instruction = $"Fale “{word}” agora, como você falaria no meio do jogo.";
+        instruct("calibrate.speakNow");
         steps[0].state = "listening";
         core.calibrationProgress += onProgress;
         try
         {
-            var r = await core.calibrateWakeWord(word, sampleCount);
+            var r = await core.calibrateWakeWord(word, sampleCount, language);
             foreach (var s in steps) s.state = "heard";
+            if (!string.IsNullOrWhiteSpace(r.language)) resultLanguage = Loc.normalize(r.language);
             aliases = r.aliases.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             stage = aliases.Count > 0 ? CalibrationStage.Done : CalibrationStage.Failed;
-            if (aliases.Count == 0) error = "Não consegui entender a palavra. Tente num lugar mais silencioso ou escolha outra palavra.";
+            if (aliases.Count == 0) error = Loc.t("calibrate.failed");
         }
         catch (Exception ex)
         {
-            error = ex.Message;
+            error = Loc.error(ex);
             stage = CalibrationStage.Failed;
         }
         finally

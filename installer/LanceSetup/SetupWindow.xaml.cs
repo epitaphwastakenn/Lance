@@ -3,10 +3,13 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace LanceSetup
@@ -16,9 +19,10 @@ namespace LanceSetup
         readonly Options options;
         readonly Payload payload;
         readonly bool uninstallMode;
-        readonly string fatal;
+        readonly Msg fatal;
         public int exitCode = ExitCodes.cancelled;
         public UninstallResult uninstallResult;
+        public Msg failure;
         InstallResult installResult;
         DataPaths data;
         string page;
@@ -26,19 +30,24 @@ namespace LanceSetup
         string existingVersion;
         string existingDir;
         string otherLance;
+        string progressTitle;
+        string progressSubtitle;
         bool runtimeFound = true;
         bool busy;
         bool succeeded;
+        bool languageChosen;
         Action onAnswer;
+        Action render;
+        ResourceDictionary strings;
 
-        public SetupWindow(Options options, Payload payload, string fatal)
+        public SetupWindow(Options options, Payload payload, Msg fatal)
         {
             this.options = options;
             this.payload = payload;
             this.fatal = fatal;
             uninstallMode = options.uninstall;
             InitializeComponent();
-            footerText.Text = "Lance " + (payload != null && payload.version.Length > 0 ? payload.version : SetupInfo.version) + (TestMode.active ? "  ·  teste " + TestMode.tag : "");
+            applyStrings();
             if (TestMode.shotsDir != null)
             {
                 WindowStartupLocation = WindowStartupLocation.Manual;
@@ -51,20 +60,53 @@ namespace LanceSetup
             prepare();
         }
 
+        void applyStrings()
+        {
+            var next = T.dictionary();
+            if (strings != null) Resources.MergedDictionaries.Remove(strings);
+            strings = next;
+            Resources.MergedDictionaries.Add(strings);
+            Title = T.t(uninstallMode ? "setup.window.uninstall" : "setup.window.install");
+            footerText.Text = "Lance " + (payload != null && payload.version.Length > 0 ? payload.version : SetupInfo.version) + (TestMode.active ? "  ·  " + T.f("setup.footer.test", TestMode.tag) : "");
+            langButton(langEn, T.lang == T.en);
+            langButton(langPt, T.lang == T.pt);
+            if (questionOverlay.Visibility == Visibility.Visible) questionText.Text = questionMessage();
+        }
+
+        void langButton(Button button, bool current)
+        {
+            button.Foreground = (Brush)FindResource(current ? "text1Brush" : "accentTextBrush");
+            button.FontWeight = current ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+
+        void switchLanguage(string tag)
+        {
+            if (T.lang == tag) return;
+            languageChosen = true;
+            T.apply(tag);
+            Log.write("idioma trocado na janela: " + T.lang);
+            applyStrings();
+            render?.Invoke();
+        }
+
+        void onLangEn(object sender, RoutedEventArgs e) => switchLanguage(T.en);
+
+        void onLangPt(object sender, RoutedEventArgs e) => switchLanguage(T.pt);
+
         void prepare()
         {
             if (fatal != null)
             {
-                Title = uninstallMode ? "Desinstalar o Lance" : "Instalar o Lance";
                 showFailure(fatal);
                 return;
             }
             if (uninstallMode)
             {
-                Title = "Desinstalar o Lance";
                 uninstallDir = Uninstaller.locate(options.dir);
                 data = DataPaths.resolve();
-                if (uninstallDir == null) showFailure("Não encontrei uma instalação do Lance neste usuário.");
+                configCheck.IsChecked = options.deleteConfig;
+                clipsCheck.IsChecked = options.deleteClips;
+                if (uninstallDir == null) showFailure(new Msg("setup.error.notFoundUser"));
                 else showUninstall();
                 return;
             }
@@ -75,51 +117,63 @@ namespace LanceSetup
             desktopCheck.IsChecked = options.desktop;
             autostartCheck.IsChecked = options.autostart;
             launchCheck.IsChecked = options.launch;
-            if (!TestMode.active)
-            {
-                var target = safeFull(dirBox.Text);
-                otherLance = LanceProcesses.elsewhere(target, true, true);
-            }
+            if (!TestMode.active) otherLance = LanceProcesses.elsewhere(Dirs.tryFull(dirBox.Text), true, true);
             showWelcome();
         }
 
         void showWelcome()
         {
-            setPage("welcome", "Instalar o Lance" + (payload.version.Length > 0 ? " " + payload.version : ""), "Clipes da tela com a placa NVIDIA");
-            sizeText.Text = "Espaço necessário: " + SetupInfo.size(payload.unpackedSize) + "  ·  " + payload.fileCount + " arquivos";
+            render = showWelcome;
+            setPage("welcome", T.t("setup.window.install") + (payload.version.Length > 0 ? " " + payload.version : ""), T.t("setup.tagline"));
+            sizeText.Text = T.f("setup.welcome.size", SetupInfo.size(payload.unpackedSize), payload.fileCount);
             upgradeText.Visibility = existingVersion != null ? Visibility.Visible : Visibility.Collapsed;
-            upgradeText.Text = existingVersion != null ? "Atualiza o Lance " + existingVersion + " instalado em " + existingDir + ". Configurações e clipes ficam." : "";
+            upgradeText.Text = existingVersion != null ? T.f("setup.welcome.upgrade", existingVersion, existingDir) : "";
             runtimeCard.Visibility = runtimeFound ? Visibility.Collapsed : Visibility.Visible;
             otherText.Visibility = otherLance != null ? Visibility.Visible : Visibility.Collapsed;
-            otherText.Text = otherLance != null ? "Outro Lance está aberto (" + otherLance + "). O instalador não mexe nele; feche-o pela bandeja (Sair) antes de abrir o instalado." : "";
-            buttons(false, "Avançar", true);
+            otherText.Text = otherLance != null ? T.f("setup.welcome.other", otherLance) : "";
+            buttons(false, T.t("setup.button.next"), true);
         }
 
         void showOptions()
         {
-            setPage("options", "Opções de instalação", "Escolha onde o Lance fica e como ele começa");
+            render = showOptions;
+            setPage("options", T.t("setup.options.title"), T.t("setup.options.subtitle"));
             validateDir();
-            buttons(true, existingVersion != null && Dirs.same(safeFull(dirBox.Text) ?? "", existingDir) ? "Atualizar" : "Instalar", true);
+            buttons(true, nextLabel(), true);
+        }
+
+        string nextLabel()
+        {
+            var full = Dirs.tryFull(dirBox.Text);
+            return T.t(existingVersion != null && full != null && Dirs.same(full, existingDir) ? "setup.button.update" : "setup.button.install");
         }
 
         void showUninstall()
         {
-            setPage("uninstall", "Desinstalar o Lance", uninstallDir);
-            uninstallText.Text = "Isto remove o Lance desta pasta, os atalhos e a inicialização com o Windows. O buffer de replay, os logs e o cache também são apagados, porque o buffer guarda o que passou na tela e no microfone.";
+            render = showUninstall;
+            setPage("uninstall", T.t("setup.window.uninstall"), uninstallDir);
+            uninstallText.Text = T.t("setup.uninstall.body");
             configPathText.Text = data.roaming;
-            clipsPathText.Text = data.clipsDir + (Dirs.same(data.recordingsDir, Path.Combine(data.clipsDir, "Gravacoes")) ? " (com Gravacoes e Exportados)" : " e " + data.recordingsDir);
-            configCheck.IsChecked = options.deleteConfig;
-            clipsCheck.IsChecked = options.deleteClips;
-            buttons(false, "Desinstalar", true);
+            clipsPathText.Text = clipsText();
+            buttons(false, T.t("setup.button.uninstall"), true);
             nextButton.Style = (Style)FindResource("dangerButton");
         }
 
-        void showProgress(string title, string subtitle)
+        string clipsText()
         {
-            setPage("progress", title, subtitle);
+            var recordings = Dirs.tryFull(data.recordingsDir) ?? data.recordingsDir;
+            var inside = Dirs.same(Path.GetDirectoryName(recordings) ?? "", data.clipsDir);
+            return data.clipsDir + " " + (inside ? T.f("setup.uninstall.clipsWith", Path.GetFileName(recordings), Path.GetFileName(data.exportsDir)) : T.f("setup.uninstall.clipsAnd", recordings));
+        }
+
+        void showProgress(string titleKey, string subtitle)
+        {
+            progressTitle = titleKey;
+            progressSubtitle = subtitle;
+            renderProgress();
             progressBar.Value = 0;
             percentText.Text = "0%";
-            statusText.Text = "Preparando...";
+            statusText.Text = T.t("setup.status.preparing");
             detailText.Text = "";
             backButton.Visibility = Visibility.Collapsed;
             nextButton.Visibility = Visibility.Collapsed;
@@ -127,36 +181,46 @@ namespace LanceSetup
             cancelButton.IsEnabled = false;
         }
 
+        void renderProgress()
+        {
+            render = renderProgress;
+            setPage("progress", T.t(progressTitle), progressSubtitle);
+        }
+
         void showInstalled(InstallResult r)
         {
-            setPage("done", r.upgraded ? "Lance atualizado" : "Lance instalado", "Versão " + r.version);
+            render = () => showInstalled(r);
+            setPage("done", T.t(r.upgraded ? "setup.done.updated" : "setup.done.installed"), T.f("setup.done.version", r.version));
             doneVisual(true);
-            doneHeading.Text = "Tudo certo";
-            doneText.Text = "O Lance " + r.version + " está em " + r.dir + ".";
-            tips(new[] { "Ele fica no ícone da bandeja, perto do relógio. Fechar a janela não para a gravação.", "Alt+F10 salva os últimos 2 minutos; Alt+F11, os últimos 30 segundos; Alt+F9 começa e para uma gravação.", runtimeFound ? "Para desinstalar: Configurações do Windows > Aplicativos > Lance > Desinstalar." : "Instale o .NET Desktop Runtime 10 para abrir a janela do Lance. Até lá, o motor já grava pela bandeja." });
-            buttons(false, "Concluir", false);
+            doneHeading.Text = T.t("setup.done.heading");
+            doneText.Text = T.f("setup.done.text", r.version, r.dir);
+            tips(new[] { T.t("setup.tip.tray"), T.t("setup.tip.hotkeys"), T.t(runtimeFound ? "setup.tip.uninstall" : "setup.tip.runtime") });
+            buttons(false, T.t("setup.button.finish"), false);
         }
 
         void showUninstalled(UninstallResult r)
         {
-            setPage("done", r.complete ? "Lance desinstalado" : "Desinstalação incompleta", uninstallDir);
+            render = () => showUninstalled(r);
+            setPage("done", T.t(r.complete ? "setup.done.uninstalled" : "setup.done.uninstallIncomplete"), uninstallDir);
             doneVisual(r.complete);
-            doneHeading.Text = r.complete ? "O Lance foi removido" : "Alguns arquivos ficaram";
-            doneText.Text = r.complete ? "Os arquivos do programa, os atalhos e o buffer de replay foram apagados." : "Não consegui apagar: " + string.Join(", ", r.leftovers.Select(Path.GetFileName)) + ". Feche os programas que estejam usando esses arquivos e rode o desinstalador de novo.";
-            tips(r.notes.Count > 0 ? r.notes.ToArray() : r.complete ? new[] { "Nada do Lance ficou neste computador." } : new string[0]);
+            doneHeading.Text = T.t(r.complete ? "setup.done.removedHeading" : "setup.done.leftHeading");
+            doneText.Text = r.complete ? T.t("setup.done.removedText") : T.f("setup.done.leftText", string.Join(", ", r.leftovers.Select(Path.GetFileName)));
+            tips(r.notes.Count > 0 ? r.notes.Select(n => n.ToString()).ToArray() : r.complete ? new[] { T.t("setup.done.nothingLeft") } : new string[0]);
             logButton.Visibility = r.complete ? Visibility.Collapsed : Visibility.Visible;
-            buttons(false, "Fechar", false);
+            buttons(false, T.t("setup.button.close"), false);
         }
 
-        void showFailure(string message)
+        void showFailure(Msg message)
         {
-            setPage("done", uninstallMode ? "A desinstalação não deu certo" : "A instalação não deu certo", "Lance");
+            failure = message;
+            render = () => showFailure(message);
+            setPage("done", T.t(uninstallMode ? "setup.fail.uninstall" : "setup.fail.install"), "Lance");
             doneVisual(false);
-            doneHeading.Text = "Algo deu errado";
-            doneText.Text = message;
-            tips(new[] { "Os detalhes estão no registro: " + Log.path });
+            doneHeading.Text = T.t("setup.fail.heading");
+            doneText.Text = message.ToString();
+            tips(new[] { T.f("setup.fail.logTip", Log.path) });
             logButton.Visibility = Visibility.Visible;
-            buttons(false, "Fechar", false);
+            buttons(false, T.t("setup.button.close"), false);
         }
 
         void doneVisual(bool ok)
@@ -207,21 +271,11 @@ namespace LanceSetup
         {
             if (payload == null) return false;
             var problem = Installer.validate(dirBox.Text, payload.unpackedSize);
-            dirError.Text = problem ?? "";
+            dirError.Text = problem?.ToString() ?? "";
             dirError.Visibility = problem != null ? Visibility.Visible : Visibility.Collapsed;
             dirHint.Visibility = problem != null ? Visibility.Collapsed : Visibility.Visible;
-            if (page == "options")
-            {
-                var full = safeFull(dirBox.Text);
-                nextButton.Content = existingVersion != null && full != null && Dirs.same(full, existingDir) ? "Atualizar" : "Instalar";
-            }
+            if (page == "options") nextButton.Content = nextLabel();
             return problem == null;
-        }
-
-        static string safeFull(string text)
-        {
-            try { return string.IsNullOrWhiteSpace(text) ? null : Dirs.full(text); }
-            catch (Exception) { return null; }
         }
 
         void onDirChanged(object sender, TextChangedEventArgs e)
@@ -233,7 +287,7 @@ namespace LanceSetup
         {
             try
             {
-                var picked = FolderPicker.pick(new WindowInteropHelper(this).Handle, "Escolha onde instalar o Lance", safeFull(dirBox.Text));
+                var picked = FolderPicker.pick(new WindowInteropHelper(this).Handle, T.t("setup.options.browseTitle"), Dirs.tryFull(dirBox.Text));
                 if (picked == null) return;
                 var full = Dirs.full(picked);
                 if (!string.Equals(Path.GetFileName(full), "Lance", StringComparison.OrdinalIgnoreCase) && !Dirs.looksLikeLance(full)) full = Path.Combine(full, "Lance");
@@ -299,10 +353,12 @@ namespace LanceSetup
             else runUninstall();
         }
 
+        string questionMessage() => T.t(uninstallMode ? "setup.question.uninstall" : "setup.question.install");
+
         void ask(Action yes)
         {
             onAnswer = yes;
-            questionText.Text = uninstallMode ? "Se ele estiver salvando um clipe, o desinstalador espera terminar antes de continuar." : "Se ele estiver salvando um clipe, o instalador espera terminar. Suas configurações e clipes não são tocados.";
+            questionText.Text = questionMessage();
             questionOverlay.Visibility = Visibility.Visible;
             if (IsActive) questionYes.Focus();
         }
@@ -323,7 +379,7 @@ namespace LanceSetup
 
         async void runInstall(InstallPlan plan)
         {
-            showProgress(existingVersion != null ? "Atualizando o Lance" : "Instalando o Lance", plan.dir);
+            showProgress(existingVersion != null ? "setup.progress.updating" : "setup.progress.installing", plan.dir);
             busy = true;
             try
             {
@@ -331,18 +387,19 @@ namespace LanceSetup
                 installResult = await Task.Run(() => installer.run());
                 exitCode = ExitCodes.ok;
                 succeeded = true;
+                seedLanguage();
                 showInstalled(installResult);
             }
             catch (SetupError ex)
             {
                 exitCode = ex.code;
-                showFailure(ex.Message);
+                showFailure(ex.msg);
             }
             catch (Exception ex)
             {
                 Log.error("instalação", ex);
                 exitCode = ExitCodes.failed;
-                showFailure("Erro inesperado: " + ex.Message);
+                showFailure(new Msg("setup.error.unexpected", ex.Message));
             }
             finally
             {
@@ -350,10 +407,28 @@ namespace LanceSetup
             }
         }
 
+        void seedLanguage()
+        {
+            if (!languageChosen || T.lang != T.pt) return;
+            try
+            {
+                var roaming = DataPaths.resolve().roaming;
+                var config = Path.Combine(roaming, "config.json");
+                if (File.Exists(config)) return;
+                Directory.CreateDirectory(roaming);
+                File.WriteAllText(config, "{ \"version\": 2, \"general\": { \"language\": \"pt-BR\" } }\n", new UTF8Encoding(false));
+                Log.write("idioma escolhido no instalador gravado para o app: " + config);
+            }
+            catch (Exception ex)
+            {
+                Log.error("gravando o idioma do app", ex);
+            }
+        }
+
         async void runUninstall()
         {
             var plan = new UninstallPlan { dir = uninstallDir, deleteConfig = configCheck.IsChecked == true, deleteClips = clipsCheck.IsChecked == true };
-            showProgress("Desinstalando o Lance", uninstallDir);
+            showProgress("setup.progress.uninstalling", uninstallDir);
             busy = true;
             try
             {
@@ -365,13 +440,13 @@ namespace LanceSetup
             catch (SetupError ex)
             {
                 exitCode = ex.code;
-                showFailure(ex.Message);
+                showFailure(ex.msg);
             }
             catch (Exception ex)
             {
                 Log.error("desinstalação", ex);
                 exitCode = ExitCodes.failed;
-                showFailure("Erro inesperado: " + ex.Message);
+                showFailure(new Msg("setup.error.unexpected", ex.Message));
             }
             finally
             {
@@ -402,7 +477,7 @@ namespace LanceSetup
             detailText.Text = detail ?? "";
         }
 
-        static System.Windows.Media.Brush brush(string color) => new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
+        static Brush brush(string color) => new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
 
         void onSourceInitialized()
         {
@@ -426,52 +501,55 @@ namespace LanceSetup
             {
                 if (fatal != null)
                 {
-                    await shot(dir, "erro");
+                    await shot(dir, "error");
                 }
                 else if (uninstallMode)
                 {
-                    await shot(dir, "u1-confirmar");
+                    await shot(dir, "u1-confirm");
                     clipsCheck.IsChecked = true;
                     configCheck.IsChecked = true;
-                    await shot(dir, "u2-confirmar-marcado");
+                    await shot(dir, "u2-confirm-checked");
                     ask(() => { });
-                    await shot(dir, "u3-lance-aberto");
+                    await shot(dir, "u3-lance-open");
                     questionOverlay.Visibility = Visibility.Collapsed;
-                    showProgress("Desinstalando o Lance", uninstallDir);
-                    setProgress(0.62, "Apagando os arquivos do Lance...", "models\\vosk-pt");
-                    await shot(dir, "u4-progresso");
-                    showUninstalled(new UninstallResult { complete = true, notes = { "As configurações ficaram em " + data.roaming + ".", "Os clipes ficaram em " + data.clipsDir + "." } });
-                    await shot(dir, "u5-pronto");
+                    showProgress("setup.progress.uninstalling", uninstallDir);
+                    setProgress(0.62, T.t("setup.status.removingFiles"), "models\\vosk-pt");
+                    await shot(dir, "u4-progress");
+                    showUninstalled(new UninstallResult { complete = true, notes = { new Msg("setup.note.configKept", data.roaming), new Msg("setup.note.clipsKept", data.clipsDir) } });
+                    await shot(dir, "u5-done");
                     showUninstalled(new UninstallResult { complete = false, leftovers = { Path.Combine(uninstallDir, "ffmpeg") } });
-                    await shot(dir, "u6-incompleta");
+                    await shot(dir, "u6-incomplete");
                 }
                 else
                 {
-                    await shot(dir, "1-boas-vindas");
+                    await shot(dir, "1-welcome");
                     runtimeFound = false;
                     existingVersion = "0.1.0";
                     existingDir = dirBox.Text;
                     otherLance = Path.Combine(TestMode.home, "Portatil", "Lance", Names.coreExe);
                     showWelcome();
-                    await shot(dir, "2-boas-vindas-avisos");
+                    await shot(dir, "2-welcome-notices");
                     runtimeFound = true;
                     existingVersion = null;
                     otherLance = null;
                     showOptions();
-                    await shot(dir, "3-opcoes");
+                    await shot(dir, "3-options");
                     dirBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                    await shot(dir, "4-opcoes-erro");
+                    await shot(dir, "4-options-error");
                     dirBox.Text = Names.defaultInstallDir;
                     ask(() => { });
-                    await shot(dir, "5-lance-aberto");
+                    await shot(dir, "5-lance-open");
                     questionOverlay.Visibility = Visibility.Collapsed;
-                    showProgress("Instalando o Lance", Names.defaultInstallDir);
-                    setProgress(0.47, "Copiando os arquivos...", "models\\vosk-pt\\am\\final.mdl");
-                    await shot(dir, "6-progresso");
+                    showProgress("setup.progress.installing", Names.defaultInstallDir);
+                    setProgress(0.47, T.t("setup.status.copying"), "models\\vosk-en\\am\\final.mdl");
+                    await shot(dir, "6-progress");
                     showInstalled(new InstallResult { dir = Names.defaultInstallDir, version = payload.version, upgraded = false });
-                    await shot(dir, "7-pronto");
-                    showFailure("Algum arquivo em " + Names.defaultInstallDir + " está aberto em outro programa. Feche-o e tente de novo. Nada foi alterado.");
-                    await shot(dir, "8-falha");
+                    await shot(dir, "7-done");
+                    showFailure(Msg.join(new Msg("setup.fail.inUse", Names.defaultInstallDir), new Msg("setup.error.nothingChanged")));
+                    await shot(dir, "8-failure");
+                    showWelcome();
+                    switchLanguage(T.lang == T.en ? T.pt : T.en);
+                    await shot(dir, "9-switched");
                 }
             }
             catch (Exception ex)
@@ -487,8 +565,9 @@ namespace LanceSetup
             UpdateLayout();
             await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(350);
-            var file = Path.Combine(dir, name + ".png");
-            Native.capture(new WindowInteropHelper(this).Handle, file);
+            var file = Path.Combine(dir, T.lang + "-" + name + ".png");
+            if (TestMode.shotsRender) Native.render(this, file);
+            else Native.capture(new WindowInteropHelper(this).Handle, file);
             Log.write("captura: " + file);
         }
     }
@@ -562,6 +641,24 @@ namespace LanceSetup
                 var crop = new System.Drawing.Rectangle(frame.left - outer.left, frame.top - outer.top, frame.right - frame.left, frame.bottom - frame.top);
                 using (var cut = full.Clone(crop, full.PixelFormat)) cut.Save(file, System.Drawing.Imaging.ImageFormat.Png);
             }
+        }
+
+        public static void render(Window window, string file)
+        {
+            var content = (FrameworkElement)window.Content;
+            var dpi = VisualTreeHelper.GetDpi(content);
+            var size = new System.Windows.Rect(0, 0, content.ActualWidth, content.ActualHeight);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(window.Background, null, size);
+                dc.DrawRectangle(new VisualBrush(content), null, size);
+            }
+            var bitmap = new RenderTargetBitmap((int)Math.Ceiling(size.Width * dpi.DpiScaleX), (int)Math.Ceiling(size.Height * dpi.DpiScaleY), dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            bitmap.Render(visual);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using (var stream = File.Create(file)) encoder.Save(stream);
         }
     }
 }

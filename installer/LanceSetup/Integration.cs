@@ -42,6 +42,12 @@ namespace LanceSetup
             return m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value;
         }
 
+        public static bool runsFrom(string dir)
+        {
+            var target = runTarget(runValue());
+            return target != null && Dirs.same(target, Path.Combine(dir, Names.coreExe));
+        }
+
         public static bool removeRunIfOurs(string dir)
         {
             var value = runValue();
@@ -209,7 +215,7 @@ namespace LanceSetup
             {
                 shortcut.setIDList(pidl);
                 shortcut.setWorkingDirectory(dir);
-                shortcut.setDescription("Lance: clipes da tela com a placa NVIDIA");
+                shortcut.setDescription(T.t("setup.shortcut.description"));
                 ((System.Runtime.InteropServices.ComTypes.IPersistFile)shortcut).Save(link, true);
             }
             finally
@@ -238,6 +244,13 @@ namespace LanceSetup
                 Log.write("não consegui ler o atalho " + link + ": " + ex.Message);
             }
             return result;
+        }
+
+        public static bool pointsInto(string link, string dir)
+        {
+            if (!File.Exists(link)) return false;
+            var target = targetOf(link);
+            return target == null || Dirs.isInside(target, dir);
         }
 
         public static void removeIfOurs(string link, string dir)
@@ -320,22 +333,31 @@ namespace LanceSetup
         public string bufferDir;
         public string clipsDir;
         public string recordingsDir;
-        public string exportsDir => Path.Combine(clipsDir, "Exportados");
+        public bool recordingsConfigured;
+        public string language;
+        public int configVersion;
+        public string exportsDir => Dirs.legacy(clipsDir, "Exportados", "Exports");
+        public IEnumerable<string> exportsDirs => new[] { Path.Combine(clipsDir, "Exportados"), Path.Combine(clipsDir, "Exports") };
+        public IEnumerable<string> recordingsDirs => recordingsConfigured ? new[] { recordingsDir } : new[] { Path.Combine(videos, "Lance", "Gravacoes"), Path.Combine(videos, "Lance", "Recordings") };
 
         public static DataPaths resolve()
         {
-            var home = TestMode.envDir("LANCE_HOME");
+            var home = TestMode.home;
             var d = new DataPaths
             {
                 roaming = home != null ? Path.Combine(home, "Roaming") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Lance"),
                 local = home != null ? Path.Combine(home, "Local") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lance"),
-                uiData = TestMode.envDir("LANCE_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lance"),
+                uiData = TestMode.data ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Lance"),
                 videos = home != null ? Path.Combine(home, "Videos") : Environment.GetFolderPath(Environment.SpecialFolder.MyVideos)
             };
             var config = readConfig(Path.Combine(d.roaming, "config.json"));
             d.bufferDir = text(config, "buffer", "directory");
             d.clipsDir = text(config, "output", "clipsDirectory") ?? Path.Combine(d.videos, "Lance");
-            d.recordingsDir = text(config, "output", "recordingsDirectory") ?? Path.Combine(d.videos, "Lance", "Gravacoes");
+            d.recordingsDir = text(config, "output", "recordingsDirectory");
+            d.recordingsConfigured = d.recordingsDir != null;
+            if (d.recordingsDir == null) d.recordingsDir = Dirs.legacy(Path.Combine(d.videos, "Lance"), "Gravacoes", "Recordings");
+            d.language = text(config, "general", "language");
+            d.configVersion = config != null && config.TryGetValue("version", out var v) && v is int n ? n : 1;
             return d;
         }
 

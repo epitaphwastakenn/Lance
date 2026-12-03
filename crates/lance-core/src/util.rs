@@ -1,3 +1,4 @@
+use windows::Win32::System::Com::CoIncrementMTAUsage;
 use windows::Win32::System::SystemInformation::{GetLocalTime, GetSystemTime};
 use windows::Win32::System::Threading::{GetCurrentProcess, GetCurrentThread, GetProcessHandleCount, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
 use windows::Win32::System::WindowsProgramming::QueryProcessCycleTime;
@@ -49,6 +50,11 @@ pub fn setThreadBelowNormal() {
     }
 }
 
+pub fn holdMta() -> bool {
+    static held: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *held.get_or_init(|| unsafe { CoIncrementMTAUsage() }.is_ok())
+}
+
 pub struct LocalTime { pub year: u16, pub month: u16, pub day: u16, pub hour: u16, pub minute: u16, pub second: u16, pub millis: u16 }
 
 pub fn localTime() -> LocalTime {
@@ -80,13 +86,49 @@ fn minutesOf(year: u16, month: u16, day: u16, hour: u16, minute: u16) -> i64 {
     daysFromCivil(year as i64, month as i64, day as i64) * 1440 + hour as i64 * 60 + minute as i64
 }
 
-pub fn isoNow() -> String {
+fn localOffsetMinutes() -> i64 {
     let (local, utc) = unsafe { (GetLocalTime(), GetSystemTime()) };
     let diff = minutesOf(local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute) - minutesOf(utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute);
-    let offset = ((diff as f64 / 15.0).round() as i64) * 15;
+    ((diff as f64 / 15.0).round() as i64) * 15
+}
+
+fn offsetText(offset: i64) -> String {
     let sign = if offset < 0 { '-' } else { '+' };
     let abs = offset.abs();
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}", local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute, local.wSecond, abs / 60, abs % 60)
+    format!("{sign}{:02}:{:02}", abs / 60, abs % 60)
+}
+
+pub fn isoNow() -> String {
+    let local = unsafe { GetLocalTime() };
+    let offset = localOffsetMinutes();
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}{}", local.wYear, local.wMonth, local.wDay, local.wHour, local.wMinute, local.wSecond, offsetText(offset))
+}
+
+fn civilFromDays(z: i64) -> (i64, i64, i64) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + if month <= 2 { 1 } else { 0 }, month, day)
+}
+
+pub fn isoAt(unix: u64, offsetMinutes: i64) -> String {
+    let t = unix as i64 + offsetMinutes * 60;
+    let (y, m, d) = civilFromDays(t.div_euclid(86_400));
+    let s = t.rem_euclid(86_400);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}{}", s / 3600, (s / 60) % 60, s % 60, offsetText(offsetMinutes))
+}
+
+pub fn isoLocal(unix: u64) -> String {
+    isoAt(unix, localOffsetMinutes())
+}
+
+pub fn nowUnix() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 pub fn processCycles() -> u64 {
@@ -115,4 +157,20 @@ pub fn testDir(name: &str) -> std::path::PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::create_dir_all(&dir);
     dir
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn isoTimesFromUnix() {
+        assert_eq!(isoAt(0, 0), "1970-01-01T00:00:00+00:00");
+        assert_eq!(isoAt(1_765_360_000, 0), "2025-12-10T09:46:40+00:00");
+        assert_eq!(isoAt(1_765_360_000, -180), "2025-12-10T06:46:40-03:00");
+        assert_eq!(isoAt(951_782_400, 330), "2000-02-29T05:30:00+05:30");
+        assert_eq!(daysFromCivil(2000, 2, 29), 11_016);
+        assert_eq!(civilFromDays(11_016), (2000, 2, 29));
+        assert!(isoLocal(nowUnix()).len() == 25);
+    }
 }

@@ -11,13 +11,13 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="Atalhos de teclado" Style="{StaticResource textBodyStrong}" />
-                <TextBlock Text="Funcionam em qualquer lugar, inclusive com o jogo em tela cheia. Clique no campo e pressione a combinação desejada." Style="{StaticResource textCaption}" Margin="0,2,0,0" MaxWidth="640" HorizontalAlignment="Left" />
+                <TextBlock Text="{DynamicResource hotkeys.title}" Style="{StaticResource textBodyStrong}" />
+                <TextBlock Text="{DynamicResource hotkeys.desc}" Style="{StaticResource textCaption}" Margin="0,2,0,0" MaxWidth="640" HorizontalAlignment="Left" />
             </StackPanel>
             <Button Grid.Column="1" Command="{Binding addCommand}" Style="{StaticResource plainButton}" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal">
                     <ui:SymbolIcon Symbol="Add24" FontSize="16" Margin="0,0,8,0" />
-                    <TextBlock Text="Novo atalho" />
+                    <TextBlock Text="{DynamicResource hotkeys.new}" />
                 </StackPanel>
             </Button>
         </Grid>
@@ -29,8 +29,8 @@
                         <ColumnDefinition Width="260" />
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="Combinação" Style="{StaticResource textCaption}" />
-                    <TextBlock Grid.Column="1" Text="Ação" Style="{StaticResource textCaption}" Margin="16,0,0,0" />
+                    <TextBlock Text="{DynamicResource hotkeys.keys}" Style="{StaticResource textCaption}" />
+                    <TextBlock Grid.Column="1" Text="{DynamicResource hotkeys.action}" Style="{StaticResource textCaption}" Margin="16,0,0,0" />
                 </Grid>
                 <ItemsControl ItemsSource="{Binding bindings}" Focusable="False">
                     <ItemsControl.ItemTemplate>
@@ -46,9 +46,9 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <lc:KeyCaptureBox keys="{Binding keys, Mode=TwoWay}" />
-                                        <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:HotkeysVm.actions}" SelectedItem="{Binding selectedAction}" DisplayMemberPath="label" Width="250" Margin="16,0,0,0" VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1" ItemsSource="{Binding actions}" SelectedItem="{Binding selectedAction}" DisplayMemberPath="label" Width="250" Margin="16,0,0,0" VerticalAlignment="Center" />
                                         <ComboBox Grid.Column="2" ItemsSource="{Binding lengths}" SelectedItem="{Binding selectedLength}" DisplayMemberPath="label" Width="150" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding isClip, Converter={StaticResource boolToVisibility}}" />
-                                        <Button Grid.Column="4" Command="{Binding removeCommand}" Style="{StaticResource iconButton}" VerticalAlignment="Center" ToolTip="Remover atalho">
+                                        <Button Grid.Column="4" Command="{Binding removeCommand}" Style="{StaticResource iconButton}" VerticalAlignment="Center" ToolTip="{DynamicResource hotkeys.remove}">
                                             <ui:SymbolIcon Symbol="Delete24" FontSize="16" />
                                         </Button>
                                     </Grid>
@@ -91,9 +91,7 @@
         <Border Background="{StaticResource subtleBrush}" CornerRadius="8" Padding="16,12" Margin="0,16,0,0">
             <StackPanel Orientation="Horizontal">
                 <ui:SymbolIcon Symbol="Lightbulb24" FontSize="16" Foreground="{StaticResource text2Brush}" Margin="0,0,10,0" VerticalAlignment="Top" />
-                <TextBlock Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" MaxWidth="820">
-                    Se você também usa o NVIDIA App ou a Xbox Game Bar, desative os atalhos de replay deles para não salvar dois clipes ao mesmo tempo.
-                </TextBlock>
+                <TextBlock Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" MaxWidth="820" Text="{DynamicResource hotkeys.replayTip}" />
             </StackPanel>
         </Border>
     </StackPanel>

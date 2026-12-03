@@ -21,11 +21,13 @@
     <Deterministic>true</Deterministic>
     <PathMap>$(MSBuildProjectDirectory)=LanceSetup</PathMap>
     <NoWarn>$(NoWarn);IDE1006</NoWarn>
-    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+    <LanceCargoToml>$(MSBuildProjectDirectory)\..\..\Cargo.toml</LanceCargoToml>
+    <Version Condition="'$(Version)' == '' And Exists('$(LanceCargoToml)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(LanceCargoToml)')), '(?m)(?&lt;=^version\s*=\s*")\d+\.\d+\.\d+'))</Version>
+    <Version Condition="'$(Version)' == ''">0.0.0</Version>
     <Product>Lance</Product>
     <Company>Lance</Company>
-    <AssemblyTitle>Instalador do Lance</AssemblyTitle>
-    <Description>Instalador do Lance</Description>
+    <AssemblyTitle>Lance Setup</AssemblyTitle>
+    <Description>Lance Setup</Description>
     <Copyright>Lance</Copyright>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
@@ -34,6 +36,11 @@
   <ItemGroup>
     <Resource Include="..\..\ui\Lance\Assets\lance.png" Link="Assets\lance.png" />
     <Resource Include="..\..\ui\Lance\Assets\lance.ico" Link="Assets\lance.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Remove="Strings.*.xaml" />
+    <EmbeddedResource Include="Strings.*.xaml" WithCulture="false" LogicalName="LanceSetup.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

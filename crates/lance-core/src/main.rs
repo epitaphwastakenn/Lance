@@ -6,7 +6,9 @@ use lance_core::hotkeys::{HotkeyManager, HotkeySink};
 use lance_core::ipcserver::{EventBus, IpcServer};
 use lance_core::sounds::Sounds;
 use lance_core::tray::{Tray, TrayCommand, TrayHandler, TrayMenuState, signalRunningInstance};
+use lance_core::updater::{self, Updater, UpdaterOptions};
 use lance_core::util::wide;
+use lance_core::paths::activePipe;
 use lance_core::{logging, paths};
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -20,16 +22,8 @@ pub const instanceMutex: &str = "Local\\LanceCore";
 
 const ipcRetry: Duration = Duration::from_secs(5);
 
-fn activePipe() -> String {
-    std::env::var("LANCE_PIPE").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| lance_ipc::pipeName.to_string())
-}
-
 fn instanceMutexFor(pipe: &str) -> String {
-    if pipe.eq_ignore_ascii_case(lance_ipc::pipeName) {
-        return instanceMutex.to_string();
-    }
-    let tag: String = pipe.rsplit('\\').next().unwrap_or(pipe).chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
-    format!("{instanceMutex}-{tag}")
+    paths::perPipe(instanceMutex, pipe)
 }
 
 struct Services {
@@ -116,11 +110,18 @@ impl TrayHandler for App {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a.eq_ignore_ascii_case("--version")) {
+        println!("lance-core {}", env!("CARGO_PKG_VERSION"));
+        return;
+    }
     let background = args.iter().any(|a| a.eq_ignore_ascii_case("--background"));
     let openUi = args.iter().any(|a| a.eq_ignore_ascii_case("--open-ui"));
     logging::init(&paths::logsDir().join("core.log"));
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    if !lance_core::util::holdMta() {
+        log::warn!("CoIncrementMTAUsage falhou");
     }
     let name = wide(&instanceMutexFor(&activePipe()));
     let mutex: HANDLE = match unsafe { CreateMutexW(None, false, name.pcwstr()) } {
@@ -136,6 +137,14 @@ fn main() {
         unsafe {
             let _ = CloseHandle(mutex);
         }
+        return;
+    }
+    if updater::startupApply(background) {
+        unsafe {
+            let _ = CloseHandle(mutex);
+        }
+        log::info!("lance-core encerrado para a atualização");
+        log::logger().flush();
         return;
     }
     if let Err(e) = run(openUi) {
@@ -193,6 +202,8 @@ fn run(openUi: bool) -> anyhow::Result<()> {
 
     services.startIpc(activePipe(), bus.clone());
     engine.start();
+    let updater = Updater::start(UpdaterOptions::fromEnv(), engine.clone());
+    engine.setUpdater(updater.clone());
     engine.startTicker();
     if openUi {
         engine.post(Action::Tray(TrayCommand::OpenUi));
@@ -200,6 +211,7 @@ fn run(openUi: bool) -> anyhow::Result<()> {
     log::info!("lance-core pronto (bandeja visível: {})", tray.isVisible());
     tray.runMessageLoop();
     log::info!("encerrando");
+    updater.stop();
     services.shutdown(quitClipWait);
     drop(tray);
     Ok(())
@@ -208,6 +220,7 @@ fn run(openUi: bool) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lance_core::paths::pipePath;
 
     #[test]
     fn testPipeGetsItsOwnInstanceMutex() {
@@ -215,5 +228,15 @@ mod tests {
         let other = instanceMutexFor(r"\.\pipe\lance-int-av0");
         assert_eq!(other, r"Local\LanceCore-lance-int-av0");
         assert_ne!(instanceMutexFor(r"\.\pipe\lance-int-av1"), other);
+    }
+
+    #[test]
+    fn barePipeNamesGetThePrefix() {
+        assert_eq!(pipePath(None), lance_ipc::pipeName);
+        assert_eq!(pipePath(Some(" ")), lance_ipc::pipeName);
+        assert_eq!(pipePath(Some("lance-integ")), r"\\.\pipe\lance-integ");
+        assert_eq!(pipePath(Some(r"\\.\pipe\lance-integ")), r"\\.\pipe\lance-integ");
+        assert_eq!(instanceMutexFor(&pipePath(Some("lance-core"))), instanceMutex);
+        assert_eq!(instanceMutexFor(&pipePath(Some("lance-integ"))), r"Local\LanceCore-lance-integ");
     }
 }

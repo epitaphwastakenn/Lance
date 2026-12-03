@@ -1,18 +1,27 @@
-use lance_voice::{VoiceEngine, VoiceSettings, WavRecognizer, calibrateFromWavs, readWav16k, recognizeWav};
+use lance_voice::{VoiceEngine, VoiceLang, VoiceSettings, WavRecognizer, calibrateFromWavs, readWav16k, recognizeWav};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 fn settings(root: &Path) -> VoiceSettings {
+    let language = VoiceLang::parse(&std::env::var("LANCE_LANG").unwrap_or_else(|_| "pt-BR".into()));
     let mut config = lance_ipc::VoiceConfig::default();
     if let Ok(a) = std::env::var("LANCE_ALIASES") {
-        config.wakeWords[0].aliases = a.split(',').map(String::from).collect();
+        let list = a.split(',').map(String::from).collect();
+        match language {
+            VoiceLang::PtBr => config.wakeWords[0].aliases = list,
+            VoiceLang::En => config.wakeWords[0].aliasesEn = list
+        }
     }
     if let Ok(m) = std::env::var("LANCE_MIC") {
         config.micDeviceId = Some(m);
     }
-    VoiceSettings { config, modelDir: root.join("third_party").join("vosk-model"), voskDir: root.join("third_party").join("vosk") }
+    let model = match language {
+        VoiceLang::PtBr => "vosk-model",
+        VoiceLang::En => "vosk-model-en"
+    };
+    VoiceSettings { config, modelDir: root.join("third_party").join(model), voskDir: root.join("third_party").join("vosk"), language }
 }
 
 fn processCycles() -> u64 {

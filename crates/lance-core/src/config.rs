@@ -1,4 +1,5 @@
 use crate::hotkeys::{normalizeKeys, parseHotkey};
+use crate::i18n::{Lang, Msg};
 use crate::paths;
 use anyhow::{Context, Result};
 use lance_ipc::{AudioSource, Config, HotkeyAction, TrackConfig, WakeWord, configVersion};
@@ -34,50 +35,70 @@ impl DefaultDirs {
     }
 }
 
+fn parseVersioned(text: &[u8]) -> Result<(Config, u64), serde_json::Error> {
+    let value: serde_json::Value = serde_json::from_slice(text)?;
+    let fileVersion = value.get("version").and_then(|v| v.as_u64()).unwrap_or(1);
+    Ok((serde_json::from_value::<Config>(value)?, fileVersion))
+}
+
 pub fn load(path: &Path, dirs: &DefaultDirs) -> (Config, LoadOutcome, Vec<String>) {
-    let (mut config, outcome) = match std::fs::read(path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), LoadOutcome::Missing),
-        Err(e) => (Config::default(), LoadOutcome::Corrupt { backup: None, error: e.to_string() }),
+    let (mut config, fileVersion, outcome) = match std::fs::read(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (Config::default(), configVersion as u64, LoadOutcome::Missing),
+        Err(e) => (Config::default(), configVersion as u64, LoadOutcome::Corrupt { backup: None, error: e.to_string() }),
         Ok(bytes) => {
             let text = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF][..]).unwrap_or(&bytes);
-            match serde_json::from_slice::<Config>(text) {
-                Ok(c) => (c, LoadOutcome::Loaded),
+            match parseVersioned(text) {
+                Ok((c, v)) => (c, v, LoadOutcome::Loaded),
                 Err(e) => {
                     let backup = path.with_extension("json.bak");
                     let saved = std::fs::copy(path, &backup).ok().map(|_| backup);
-                    (Config::default(), LoadOutcome::Corrupt { backup: saved, error: e.to_string() })
+                    (Config::default(), configVersion as u64, LoadOutcome::Corrupt { backup: saved, error: e.to_string() })
                 }
             }
         }
     };
-    let issues = normalize(&mut config, dirs);
+    let mut issues = migrate(&mut config, fileVersion);
+    issues.extend(normalize(&mut config, dirs));
     (config, outcome, issues)
 }
 
+pub fn migrate(c: &mut Config, fileVersion: u64) -> Vec<String> {
+    let mut issues = Vec::new();
+    if fileVersion < 2 {
+        c.general.language = Lang::En.tag().into();
+        issues.push("migrated config v1 -> v2 (language en)".into());
+        if c.voice.language.trim().is_empty() {
+            c.voice.language = Lang::PtBr.tag().into();
+            issues.push("migrated config v1 -> v2 (voice pt-BR kept)".into());
+        }
+    }
+    issues
+}
+
 pub fn save(path: &Path, config: &Config) -> Result<()> {
-    let dir = path.parent().context("caminho de configuração sem pasta")?;
-    std::fs::create_dir_all(dir).with_context(|| format!("criando {}", dir.display()))?;
+    let dir = path.parent().context("configuration path has no folder")?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let text = serde_json::to_string_pretty(config)?;
     let tmp = path.with_extension(format!("json.tmp{}", std::process::id()));
     {
-        let mut f = std::fs::File::create(&tmp).with_context(|| format!("criando {}", tmp.display()))?;
+        let mut f = std::fs::File::create(&tmp).with_context(|| format!("creating {}", tmp.display()))?;
         f.write_all(text.as_bytes())?;
         f.write_all(b"\n")?;
         f.sync_all()?;
     }
     if let Err(e) = std::fs::rename(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
-        return Err(e).with_context(|| format!("substituindo {}", path.display()));
+        return Err(e).with_context(|| format!("replacing {}", path.display()));
     }
     Ok(())
 }
 
-pub fn checkHotkeys(config: &Config) -> Result<(), String> {
+pub fn checkHotkeys(config: &Config) -> Result<(), Msg> {
     let mut seen = Vec::new();
     for b in &config.hotkeys {
-        let hk = parseHotkey(&b.keys).map_err(|e| format!("Atalho inválido: {e}"))?;
+        let hk = parseHotkey(&b.keys).map_err(|e| Msg::new("config.hotkeyInvalid").inner(e))?;
         if seen.contains(&hk) {
-            return Err(format!("O atalho {} está repetido", b.keys.trim()));
+            return Err(Msg::new("config.hotkeyDuplicate").arg(b.keys.trim()));
         }
         seen.push(hk);
     }
@@ -118,6 +139,8 @@ fn fixDir(value: &mut String, default: &Path, issues: &mut Vec<String>, what: &s
 pub fn normalize(c: &mut Config, dirs: &DefaultDirs) -> Vec<String> {
     let mut issues = Vec::new();
     c.version = configVersion;
+    let lang = Lang::parse(&c.general.language);
+    c.general.language = lang.tag().into();
 
     let v = &mut c.video;
     if !(minFps..=maxFps).contains(&v.fps) {
@@ -179,7 +202,7 @@ pub fn normalize(c: &mut Config, dirs: &DefaultDirs) -> Vec<String> {
         used.push(id);
         t.name = t.name.trim().to_string();
         if t.name.is_empty() {
-            t.name = format!("Faixa {}", i + 1);
+            t.name = Msg::new("track.numbered").arg(i + 1).text(lang);
         }
         for s in t.sources.iter_mut() {
             match s {
@@ -203,7 +226,7 @@ pub fn normalize(c: &mut Config, dirs: &DefaultDirs) -> Vec<String> {
     }
     if a.tracks.is_empty() {
         issues.push("nenhuma faixa de áudio; criada uma faixa padrão".into());
-        a.tracks.push(TrackConfig { id: "geral".into(), name: "Jogo e sistema".into(), sources: vec![AudioSource::OtherApps { gain: 1.0 }] });
+        a.tracks.push(TrackConfig { id: "geral".into(), name: Msg::new("track.gameAndSystem").text(lang), sources: vec![AudioSource::OtherApps { gain: 1.0 }] });
     }
 
     let mut seenKeys = Vec::new();
@@ -245,23 +268,16 @@ pub fn normalize(c: &mut Config, dirs: &DefaultDirs) -> Vec<String> {
     if vo.micDeviceId.as_deref().is_some_and(|d| d.trim().is_empty()) {
         vo.micDeviceId = None;
     }
+    vo.language = if vo.language.trim().is_empty() { String::new() } else { Lang::parse(&vo.language).tag().into() };
     let mut words: Vec<WakeWord> = Vec::new();
     for w in std::mem::take(&mut vo.wakeWords) {
         let word = w.word.trim().to_string();
         if word.is_empty() {
             continue;
         }
-        let mut aliases: Vec<String> = Vec::new();
-        for a in w.aliases {
-            let a = a.trim().to_lowercase();
-            if !a.is_empty() && !aliases.contains(&a) {
-                aliases.push(a);
-            }
-        }
-        if aliases.is_empty() {
-            aliases.push(word.to_lowercase());
-        }
-        words.push(WakeWord { word, aliases });
+        let aliases = cleanAliases(w.aliases, &word);
+        let aliasesEn = cleanAliases(w.aliasesEn, &word);
+        words.push(WakeWord { word, aliases, aliasesEn });
     }
     if words.is_empty() {
         words = lance_ipc::VoiceConfig::default().wakeWords;
@@ -276,10 +292,35 @@ pub fn normalize(c: &mut Config, dirs: &DefaultDirs) -> Vec<String> {
         g.soundVolume = 0.6;
     }
     g.soundVolume = g.soundVolume.clamp(0.0, 1.0);
-    if g.language.trim().is_empty() {
-        g.language = "pt-BR".into();
-    }
+
+    let u = &mut c.updates;
+    let skip = u.skipVersion.trim();
+    u.skipVersion = if skip.is_empty() {
+        String::new()
+    } else {
+        match skip.parse::<crate::updater::Ver>() {
+            Ok(v) => v.to_string(),
+            Err(_) => {
+                issues.push(format!("versão ignorada inválida \"{skip}\" removida"));
+                String::new()
+            }
+        }
+    };
     issues
+}
+
+fn cleanAliases(list: Vec<String>, word: &str) -> Vec<String> {
+    let mut aliases: Vec<String> = Vec::new();
+    for a in list {
+        let a = a.trim().to_lowercase();
+        if !a.is_empty() && !aliases.contains(&a) {
+            aliases.push(a);
+        }
+    }
+    if aliases.is_empty() {
+        aliases.push(word.to_lowercase());
+    }
+    aliases
 }
 
 pub struct ConfigStore {
@@ -310,10 +351,10 @@ impl ConfigStore {
         config
     }
 
-    pub fn apply(&self, mut config: Config) -> Result<(Config, Vec<String>), String> {
+    pub fn apply(&self, mut config: Config) -> Result<(Config, Vec<String>), Msg> {
         checkHotkeys(&config)?;
         let issues = normalize(&mut config, &self.dirs);
-        save(&self.path, &config).map_err(|e| format!("Não foi possível salvar a configuração: {e:#}"))?;
+        save(&self.path, &config).map_err(|e| Msg::new("config.saveFailed").arg(format!("{e:#}")))?;
         Ok((config, issues))
     }
 }
@@ -324,7 +365,7 @@ mod tests {
     use lance_ipc::{HotkeyBinding, VideoCodec};
 
     fn dirs(base: &Path) -> DefaultDirs {
-        DefaultDirs { clips: base.join("clips"), recordings: base.join("clips").join("Gravacoes"), buffer: base.join("buffer") }
+        DefaultDirs { clips: base.join("clips"), recordings: paths::legacy(&base.join("clips"), "Gravacoes", "Recordings"), buffer: base.join("buffer") }
     }
 
     #[test]
@@ -334,10 +375,122 @@ mod tests {
         assert_eq!(outcome, LoadOutcome::Missing);
         assert!(issues.is_empty(), "{issues:?}");
         assert_eq!(c.video.fps, 60);
+        assert_eq!(c.version, 2);
+        assert_eq!(c.general.language, "en");
         assert_eq!(c.output.clipsDirectory, dir.join("clips").to_string_lossy());
-        assert_eq!(c.output.recordingsDirectory, dir.join("clips").join("Gravacoes").to_string_lossy());
+        assert_eq!(c.output.recordingsDirectory, dir.join("clips").join("Recordings").to_string_lossy());
         assert_eq!(c.buffer.directory, dir.join("buffer").to_string_lossy());
         assert_eq!(c.hotkeys.len(), 3);
+    }
+
+    #[test]
+    fn legacyRecordingsFolderIsKept() {
+        let dir = crate::util::testDir("cfg-legacy");
+        std::fs::create_dir_all(dir.join("clips").join("Gravacoes")).unwrap();
+        let (c, _, _) = load(&dir.join("config.json"), &dirs(&dir));
+        assert_eq!(c.output.recordingsDirectory, dir.join("clips").join("Gravacoes").to_string_lossy());
+        assert_eq!(paths::legacy(&dir.join("clips"), "Exportados", "Exports"), dir.join("clips").join("Exports"));
+    }
+
+    fn loadText(name: &str, text: &str) -> (Config, Vec<String>, PathBuf) {
+        let dir = crate::util::testDir(name);
+        let path = dir.join("config.json");
+        std::fs::write(&path, text).unwrap();
+        let (c, outcome, issues) = load(&path, &dirs(&dir));
+        assert_eq!(outcome, LoadOutcome::Loaded);
+        (c, issues, dir)
+    }
+
+    #[test]
+    fn v1FilesMigrateToEnglish() {
+        let mut v1 = serde_json::to_value(Config::default()).unwrap();
+        v1["version"] = 1.into();
+        v1["general"]["language"] = "pt-BR".into();
+        let (c, issues, dir) = loadText("cfg-migrate-v1", &serde_json::to_string_pretty(&v1).unwrap());
+        assert_eq!(c.general.language, "en");
+        assert_eq!(c.voice.language, "pt-BR");
+        assert_eq!(c.version, 2);
+        assert!(issues.iter().any(|i| i.contains("v1 -> v2")), "{issues:?}");
+        let store = ConfigStore { path: dir.join("config.json"), dirs: dirs(&dir) };
+        let saved = store.loadOrDefault();
+        assert_eq!(saved.general.language, "en");
+        let onDisk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(dir.join("config.json")).unwrap()).unwrap();
+        assert_eq!(onDisk["version"], 2);
+        assert_eq!(onDisk["general"]["language"], "en");
+        assert_eq!(onDisk["voice"]["language"], "pt-BR");
+        let (again, issues, _) = loadText("cfg-migrate-v1b", &std::fs::read_to_string(dir.join("config.json")).unwrap());
+        assert_eq!(again.general.language, "en");
+        assert_eq!(again.voice.language, "pt-BR");
+        assert!(issues.is_empty(), "{issues:?}");
+    }
+
+    #[test]
+    fn invalidSkipVersionIsCleared() {
+        let (c, issues, _) = loadText("cfg-skip-bad", r#"{ "version": 2, "updates": { "check": true, "auto": false, "skipVersion": "v1.2" } }"#);
+        assert_eq!(c.updates.skipVersion, "");
+        assert!(!c.updates.auto && c.updates.check);
+        assert!(issues.iter().any(|i| i.contains("v1.2")), "{issues:?}");
+        let (c, _, _) = loadText("cfg-skip-good", r#"{ "version": 2, "updates": { "skipVersion": " v1.2.3 " } }"#);
+        assert_eq!(c.updates.skipVersion, "1.2.3");
+        let (c, _, _) = loadText("cfg-skip-none", r#"{ "version": 2 }"#);
+        assert_eq!(c.updates, lance_ipc::UpdateConfig::default());
+    }
+
+    #[test]
+    fn missingVersionCountsAsV1() {
+        let (c, issues, _) = loadText("cfg-migrate-nover", r#"{ "general": { "language": "pt-BR" } }"#);
+        assert_eq!(c.general.language, "en");
+        assert!(issues.iter().any(|i| i.contains("v1 -> v2")), "{issues:?}");
+    }
+
+    #[test]
+    fn v2FilesKeepTheirLanguage() {
+        let (c, issues, _) = loadText("cfg-v2-pt", r#"{ "version": 2, "general": { "language": "pt-BR" } }"#);
+        assert_eq!(c.general.language, "pt-BR");
+        assert!(!issues.iter().any(|i| i.contains("v1 -> v2")), "{issues:?}");
+        let (c, _, _) = loadText("cfg-v2-pt-lower", r#"{ "version": 2, "general": { "language": "pt-br" }, "voice": { "language": "EN-us" } }"#);
+        assert_eq!(c.general.language, "pt-BR");
+        assert_eq!(c.voice.language, "en");
+        let (c, _, _) = loadText("cfg-v2-pt-short", r#"{ "version": 2, "general": { "language": "PT" }, "voice": { "language": "pt" } }"#);
+        assert_eq!(c.general.language, "pt-BR");
+        assert_eq!(c.voice.language, "pt-BR");
+        let (c, _, _) = loadText("cfg-v2-garbage", r#"{ "version": 2, "general": { "language": "klingon" }, "voice": { "language": "  " } }"#);
+        assert_eq!(c.general.language, "en");
+        assert_eq!(c.voice.language, "");
+        let (c, _, _) = loadText("cfg-v2-empty", r#"{ "version": 2, "general": { "language": "" } }"#);
+        assert_eq!(c.general.language, "en");
+    }
+
+    #[test]
+    fn aliasesArePerLanguage() {
+        let dir = crate::util::testDir("cfg-aliases");
+        let mut c = Config::default();
+        c.voice.wakeWords = vec![
+            WakeWord { word: " Sexta ".into(), aliases: vec![" Sesta ".into(), "sesta".into(), "".into()], aliasesEn: Vec::new() },
+            WakeWord { word: "Jarvis".into(), aliases: Vec::new(), aliasesEn: vec!["JARVIS".into(), " jarvis ".into(), "jarvys".into()] },
+        ];
+        normalize(&mut c, &dirs(&dir));
+        assert_eq!(c.voice.wakeWords[0].word, "Sexta");
+        assert_eq!(c.voice.wakeWords[0].aliases, vec!["sesta".to_string()]);
+        assert_eq!(c.voice.wakeWords[0].aliasesEn, vec!["sexta".to_string()]);
+        assert_eq!(c.voice.wakeWords[1].aliases, vec!["jarvis".to_string()]);
+        assert_eq!(c.voice.wakeWords[1].aliasesEn, vec!["jarvis".to_string(), "jarvys".to_string()]);
+    }
+
+    #[test]
+    fn synthesizedTrackNamesFollowTheLanguage() {
+        let dir = crate::util::testDir("cfg-tracknames");
+        for (lang, numbered, fallback) in [("en", "Track 2", "Game and system"), ("pt-BR", "Faixa 2", "Jogo e sistema")] {
+            let mut c = Config::default();
+            c.general.language = lang.into();
+            c.audio.tracks[1].name = "  ".into();
+            normalize(&mut c, &dirs(&dir));
+            assert_eq!(c.audio.tracks[1].name, numbered);
+            assert_eq!(c.audio.tracks[0].name, "Game and system");
+            c.audio.tracks.clear();
+            normalize(&mut c, &dirs(&dir));
+            assert_eq!(c.audio.tracks[0].name, fallback);
+        }
     }
 
     #[test]
@@ -413,7 +566,7 @@ mod tests {
             HotkeyBinding { id: "c".into(), keys: "Alt+Nada".into(), action: HotkeyAction::ToggleRecording },
             HotkeyBinding { id: "a".into(), keys: "ctrl+shift+r".into(), action: HotkeyAction::ToggleRecording },
         ];
-        assert!(checkHotkeys(&c).is_err());
+        assert_eq!(checkHotkeys(&c).unwrap_err().code, "config.hotkeyDuplicate");
         normalize(&mut c, &dirs(&dir));
         assert_eq!(c.hotkeys.len(), 2);
         assert_eq!(c.hotkeys[0].keys, "Alt+F10");
@@ -441,7 +594,9 @@ mod tests {
         assert_eq!(leftovers.len(), 1, "{leftovers:?}");
         let mut bad = again.clone();
         bad.hotkeys[0].keys = "Alt+Xyz".into();
-        assert!(store.apply(bad).is_err());
+        let err = store.apply(bad).unwrap_err();
+        assert_eq!(err.code, "config.hotkeyInvalid");
+        assert_eq!(err.text(Lang::En), "Invalid shortcut: Unknown key \"Xyz\" in \"Alt+Xyz\"");
         assert_eq!(store.loadOrDefault(), again);
     }
 }

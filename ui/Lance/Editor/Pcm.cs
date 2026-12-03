@@ -46,7 +46,7 @@ public sealed class PcmTrack : IDisposable
             args.AddRange(["-map", $"0:a:{i}", "-af", "aresample=async=1:first_pts=0", "-ac", "2", "-ar", sampleRate.ToString(), "-c:a", "pcm_f32le", "-f", "f32le", files[i]]);
         }
         var r = await Ffmpeg.run(Ffmpeg.ffmpeg, args, ct);
-        if (r.exitCode != 0) throw new IOException("Não foi possível decodificar o áudio do clipe. " + MediaProbe.firstLine(r.stderr));
+        if (r.exitCode != 0) throw new IOException(Loc.f("media.audioDecodeFailed", MediaProbe.firstLine(r.stderr)));
         return files.Select(open).ToList();
     }
 

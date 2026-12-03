@@ -169,18 +169,18 @@ WPF .NET 10 (`net10.0-windows`), WPF-UI 4.x (Mica, dark theme, accent), NAudio 3
 ## Packaging
 
 `dist/Lance/`: `lance-core.exe`, `Lance.exe` (+ .NET dlls, framework-dependent on the installed .NET 10 Desktop Runtime),
-`ffmpeg\` (exe + dlls), `vosk\` (libvosk.dll + mingw runtime dlls), `models\vosk-pt\`. Start-with-Windows via HKCU Run key
+`ffmpeg\` (exe + dlls), `vosk\` (libvosk.dll + mingw runtime dlls), `models\vosk-pt\`, `models\vosk-en\`. Start-with-Windows via HKCU Run key
 (set from the UI).
 
 `tools/package.ps1` also ships, from `docs/dist/`, `LEIA-ME.txt` (requirements, every place Lance writes to, how to remove it)
-and `Desinstalar.cmd` + `desinstalar.ps1`. The uninstall script refuses to run while Lance is open; it removes the HKCU Run value
+and `Uninstall.cmd` + `uninstall.ps1` (older copies may still have `Desinstalar.cmd` + `desinstalar.ps1`). The uninstall script refuses to run while Lance is open; it removes the HKCU Run value
 when it points to that folder or to a missing exe, the buffer (including `lance-*.chunk` in a custom buffer folder), logs,
 thumbs, cache and ui data, asks before removing the config, and only removes clips/recordings/exports (`Lance_*` files and
-`Exportados`) when the user says yes (default no). It honours `LANCE_HOME`/`LANCE_DATA` like the core and the UI.
+`Exports`, or `Exportados` in older copies) when the user says yes (default no). It honours `LANCE_HOME`/`LANCE_DATA` like the core and the UI.
 
 `licenses\` is built from `third_party/licenses` (see its README): LGPL-3.0 + GPL-3.0 + LGPL-2.1 + GCC runtime exception
-texts, `FFmpeg.txt` (exact build and corresponding source), `FFmpeg-bibliotecas.txt` (every statically linked library with
-its pinned revision and license files), `Vosk-componentes.txt`, and `Rust-crates.txt` generated from `cargo metadata`.
+texts, `FFmpeg.txt` (exact build and corresponding source), `FFmpeg-libraries.txt` (every statically linked library with
+its pinned revision and license files), `Vosk-components.txt`, `Voice-models.txt`, `NAudio-MIT.txt`, `WPF-UI-MIT.txt`, `NVIDIA-nvEncodeAPI-MIT.txt`, `Apache-2.0.txt` and `Rust-crates.txt` generated from `cargo metadata`.
 
 The release core is built with `--remap-path-prefix` for the repo, cargo, rustup, the target dir and the user profile, and
 `/PDBALTPATH:%_PDB%`. Packaging fails if `lance-core.exe` or `Lance.exe` still contains the repo, target or profile path

@@ -45,7 +45,7 @@ fn wide(path: &Path) -> Vec<u16> {
 }
 
 unsafe fn sym<T: Copy>(lib: &Library, name: &str) -> Result<T> {
-    let s = unsafe { lib.get::<T>(name.as_bytes()) }.with_context(|| format!("símbolo {name} ausente em libvosk.dll"))?;
+    let s = unsafe { lib.get::<T>(name.as_bytes()) }.with_context(|| format!("symbol {name} missing from libvosk.dll"))?;
     Ok(*s)
 }
 
@@ -57,7 +57,7 @@ impl VoskApi {
         }
         let dllPath = voskDir.join("libvosk.dll");
         if !dllPath.exists() {
-            bail!("libvosk.dll não encontrada em {}", voskDir.display());
+            bail!("libvosk.dll not found in {}", voskDir.display());
         }
         let dirWide = wide(voskDir);
         let cookie = unsafe { AddDllDirectory(PCWSTR(dirWide.as_ptr())) };
@@ -66,7 +66,7 @@ impl VoskApi {
         if !cookie.is_null() {
             unsafe { let _ = RemoveDllDirectory(cookie); }
         }
-        let lib = lib.with_context(|| format!("falha ao carregar {}", dllPath.display()))?;
+        let lib = lib.with_context(|| format!("failed to load {}", dllPath.display()))?;
         unsafe {
             let setLogLevel: SetLogLevelFn = sym(&lib, "vosk_set_log_level")?;
             setLogLevel(-1);
@@ -111,11 +111,11 @@ fn narrowPath(path: &Path) -> Result<CString> {
     let mut buf = vec![0u16; 1024];
     let n = unsafe { GetShortPathNameW(PCWSTR(w.as_ptr()), Some(&mut buf)) } as usize;
     if n == 0 || n >= buf.len() {
-        bail!("caminho do modelo inválido: {}", path.display());
+        bail!("invalid model path: {}", path.display());
     }
     let short = String::from_utf16_lossy(&buf[..n]);
     if !short.is_ascii() {
-        bail!("caminho do modelo com caracteres não suportados: {}", path.display());
+        bail!("model path has unsupported characters: {}", path.display());
     }
     Ok(CString::new(short)?)
 }
@@ -132,12 +132,12 @@ impl Model {
         }
         let api = VoskApi::load(voskDir)?;
         if !modelDir.join("final.mdl").exists() && !modelDir.join("am").exists() {
-            bail!("modelo de voz não encontrado em {}", modelDir.display());
+            bail!("voice model not found in {}", modelDir.display());
         }
         let cpath = narrowPath(modelDir)?;
         let ptr = unsafe { (api.modelNew)(cpath.as_ptr()) };
         if ptr.is_null() {
-            bail!("falha ao carregar o modelo de voz em {}", modelDir.display());
+            bail!("failed to load the voice model in {}", modelDir.display());
         }
         let model = Arc::new(Model { api, ptr });
         *guard = Some((modelDir.to_path_buf(), Arc::downgrade(&model)));
@@ -168,7 +168,7 @@ impl Recognizer {
         let c = CString::new(grammarJson)?;
         let ptr = unsafe { (model.api.recNewGrm)(model.ptr, sampleRate, c.as_ptr()) };
         if ptr.is_null() {
-            return Err(anyhow!("o modelo de voz não aceita gramática"));
+            return Err(anyhow!("the voice model does not accept a grammar"));
         }
         let r = Recognizer { model: model.clone(), ptr };
         unsafe { (model.api.recSetWords)(ptr, 1) };
@@ -178,7 +178,7 @@ impl Recognizer {
     pub fn newFree(model: &Arc<Model>, sampleRate: f32, maxAlternatives: i32) -> Result<Recognizer> {
         let ptr = unsafe { (model.api.recNew)(model.ptr, sampleRate) };
         if ptr.is_null() {
-            return Err(anyhow!("falha ao criar o reconhecedor de voz"));
+            return Err(anyhow!("failed to create the speech recognizer"));
         }
         let r = Recognizer { model: model.clone(), ptr };
         unsafe { (model.api.recSetMaxAlternatives)(ptr, maxAlternatives) };

@@ -40,7 +40,9 @@ public sealed class CoreClient : ICoreClient
     public event Action<VoiceHeard>? voiceHeard;
     public event Action<CalibrationProgress>? calibrationProgress;
     public event Action<Config>? configChanged;
-    public event Action<string>? errorReceived;
+    public event Action<CoreError>? errorReceived;
+    public event Action<UpdateInfo>? updateChanged;
+    public event Action? shuttingDown;
 
     public void start() => _ = Task.Run(runLoop);
 
@@ -95,7 +97,7 @@ public sealed class CoreClient : ICoreClient
             client.Dispose();
             foreach (var kv in pending)
             {
-                if (pending.TryRemove(kv.Key, out var tcs)) tcs.TrySetException(new CoreException("O Lance Core foi desconectado."));
+                if (pending.TryRemove(kv.Key, out var tcs)) tcs.TrySetException(new CoreException(Loc.t("core.client.disconnected")));
             }
             if (!life.IsCancellationRequested) setConnection(stoppedByUser ? CoreConnection.Stopped : CoreConnection.Connecting);
         }
@@ -196,8 +198,10 @@ public sealed class CoreClient : ICoreClient
         }
         else
         {
-            var message = root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : "O Lance Core recusou o pedido.";
-            tcs.TrySetException(new CoreException(message));
+            var message = root.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString()! : Loc.t("core.client.refused");
+            var code = root.TryGetProperty("errorCode", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            var args = root.TryGetProperty("errorArgs", out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() ?? "" : x.ToString()).ToList() : new List<string>();
+            tcs.TrySetException(new CoreException(message, code, args));
         }
     }
 
@@ -234,13 +238,18 @@ public sealed class CoreClient : ICoreClient
                 if (config is not null) post(() => configChanged?.Invoke(config));
                 break;
             case Events.error:
-                var error = data.ValueKind == JsonValueKind.Object ? data.Deserialize<ErrorEvent>(Json.options)?.message : data.ToString();
-                if (!string.IsNullOrEmpty(error)) post(() => errorReceived?.Invoke(error));
+                var error = data.ValueKind == JsonValueKind.Object ? data.Deserialize<ErrorEvent>(Json.options) : new ErrorEvent { message = data.ToString() };
+                if (error is not null && !string.IsNullOrEmpty(error.message)) post(() => errorReceived?.Invoke(new CoreError(error.message, error.code, error.args ?? new())));
+                break;
+            case Events.updateChanged:
+                var update = data.ValueKind == JsonValueKind.Object ? data.Deserialize<UpdateInfo>(Json.options) : null;
+                if (update is not null) post(() => updateChanged?.Invoke(update));
                 break;
             case Events.shuttingDown:
             case Events.coreExiting:
                 stoppedByUser = true;
                 Log.write("core: encerramento anunciado pelo core");
+                post(() => shuttingDown?.Invoke());
                 break;
         }
     }
@@ -248,7 +257,7 @@ public sealed class CoreClient : ICoreClient
     async Task<T> send<T>(string method, object? parameters, TimeSpan timeout)
     {
         var client = pipe;
-        if (client is null || !client.IsConnected) throw new CoreException("O Lance Core não está conectado.");
+        if (client is null || !client.IsConnected) throw new CoreException(Loc.t("core.client.notConnected"));
         var id = Interlocked.Increment(ref nextId);
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         pending[id] = tcs;
@@ -275,7 +284,7 @@ public sealed class CoreClient : ICoreClient
         catch (Exception)
         {
             pending.TryRemove(id, out _);
-            throw new CoreException("Não foi possível falar com o Lance Core.");
+            throw new CoreException(Loc.t("core.client.writeFailed"));
         }
         finally
         {
@@ -289,7 +298,7 @@ public sealed class CoreClient : ICoreClient
         catch (TimeoutException)
         {
             pending.TryRemove(id, out _);
-            throw new CoreException("O Lance Core não respondeu a tempo.");
+            throw new CoreException(Loc.t("core.client.timeout"));
         }
         if (typeof(T) == typeof(JsonElement)) return (T)(object)result;
         if (result.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null) return default!;
@@ -323,13 +332,17 @@ public sealed class CoreClient : ICoreClient
     }
 
     public Task voiceTest(bool enabled) => send<JsonElement>(Methods.voiceTest, new EnabledParams { enabled = enabled }, normal);
-    public Task<CalibrationResult> calibrateWakeWord(string word, int samples) => send<CalibrationResult>(Methods.calibrateWakeWord, new CalibrateParams { word = word, samples = samples }, TimeSpan.FromSeconds(35 * Math.Max(1, samples) + 10));
+    public Task<CalibrationResult> calibrateWakeWord(string word, int samples, string language) => send<CalibrationResult>(Methods.calibrateWakeWord, new CalibrateParams { word = word, samples = samples, language = language }, TimeSpan.FromSeconds(35 * Math.Max(1, samples) + 10));
     public Task<CheckWordsResult> checkWords(List<string> words) => send<CheckWordsResult>(Methods.checkWords, new CheckWordsParams { words = words }, normal);
     public Task shutdown()
     {
         stoppedByUser = true;
         return send<JsonElement>(Methods.shutdown, null, normal);
     }
+
+    public Task<UpdateInfo> getUpdate() => send<UpdateInfo>(Methods.getUpdate, null, normal);
+    public Task<UpdateInfo> checkUpdates() => send<UpdateInfo>(Methods.checkUpdates, null, TimeSpan.FromSeconds(35));
+    public Task<InstallAccepted> installUpdate() => send<InstallAccepted>(Methods.installUpdate, null, TimeSpan.FromSeconds(15));
 
     internal void handleLineForTest(string line) => handleLine(line);
     internal void unreachableForTest() => handleUnreachable();

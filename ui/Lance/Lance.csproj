@@ -11,12 +11,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <LangVersion>preview</LangVersion>
-    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;pt-BR</SatelliteResourceLanguages>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
     <StartupObject>Lance.Program</StartupObject>
     <NoWarn>$(NoWarn);IDE1006;CA1050;WPF0001</NoWarn>
-    <Version>0.1.0</Version>
+    <LanceCargoToml>$(MSBuildProjectDirectory)\..\..\Cargo.toml</LanceCargoToml>
+    <LanceCargoVersion Condition="Exists('$(LanceCargoToml)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(LanceCargoToml)')), '(?m)(?&lt;=^version\s*=\s*")\d+\.\d+\.\d+'))</LanceCargoVersion>
+    <Version Condition="'$(Version)' == ''">$(LanceCargoVersion)</Version>
     <Product>Lance</Product>
     <InvariantGlobalization>false</InvariantGlobalization>
   </PropertyGroup>
@@ -38,18 +40,28 @@
   <PropertyGroup>
     <LanceDevPaths Condition="'$(LanceDevPaths)' == ''">true</LanceDevPaths>
     <LanceRepoRoot>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\..'))</LanceRepoRoot>
+    <LanceChangelog Condition="'$(LanceChangelog)' == ''">$(LanceRepoRoot)\CHANGELOG.md</LanceChangelog>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(LanceChangelog)" LogicalName="Lance.CHANGELOG.md" Link="CHANGELOG.md" Condition="Exists('$(LanceChangelog)')" />
+  </ItemGroup>
+
+  <Target Name="LanceCheckVersion" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(LanceCargoVersion)' == ''" Text="Could not read the version from $(LanceCargoToml)" />
+  </Target>
 
   <PropertyGroup Condition="'$(LanceDevPaths)' == 'true'">
     <DefineConstants>$(DefineConstants);lanceDev</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(LanceDevPaths)' != 'true'">
-    <Compile Remove="RenderReal.cs;RenderScreens.cs;SelfTests.cs;Core\MockCore.cs" />
+    <Compile Remove="RenderReal.cs;RenderScreens.cs;SelfTests.cs;SelfTestsI18n.cs;ShellShots.cs;Core\MockCore.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(LanceDevPaths)' == 'true'">
     <AssemblyMetadata Include="LanceDevFfmpeg" Value="$(LanceRepoRoot)\third_party\ffmpeg\bin" />
+    <AssemblyMetadata Include="LanceDevRepoRoot" Value="$(LanceRepoRoot)" />
     <AssemblyMetadata Include="LanceDevCore" Value="$(LanceRepoRoot)\dist\Lance;$(LanceRepoRoot)\target\release" />
   </ItemGroup>
 

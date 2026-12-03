@@ -2,6 +2,7 @@ use crate::audiopipe::AudioPipe;
 use crate::clip;
 use crate::config::{ConfigStore, maxBufferSeconds, minClipSeconds};
 use crate::hub::{Hub, RecLink};
+use crate::i18n::{Lang, Msg, fromError};
 use crate::ipcserver::{ApiHandler, ApiResult, EventBus};
 use crate::monitors;
 use crate::recorder::{Finished, Recorder};
@@ -11,11 +12,12 @@ use crate::replay::{ReplayBuffer, SnapshotPlan};
 use crate::sounds::{Cue, Sounds};
 use crate::tray::{TrayCommand, TrayHandle, TrayMenuState};
 use crate::uilaunch;
+use crate::updater::{UpdateHost, UpdateTip, Updater};
 use crate::video::{VideoPipe, monitorExists, monitorMissing, monitorPresent, shouldWaitForMonitor};
-use crate::voice::{CommandFn, HeardFn, TestFn, WavFeeder, startEngine};
+use crate::voice::{CommandFn, HeardFn, TestFn, WavFeeder, effectiveVoiceLanguage, localizeHeard, startEngine};
 use crossbeam_channel::{Sender, bounded, unbounded};
 use lance_ipc::time::nowHns;
-use lance_ipc::{AudioConfig, AudioSource, BufferStorage, CalibrateParams, CalibrationProgress, CheckWordsParams, ClipParams, ClipSaved, Config, EnabledParams, EngineState, HotkeyAction, HotkeyBinding, Status, TrackStatus, Trigger, VoiceConfig, VoiceHeard, VoiceState, events};
+use lance_ipc::{AudioConfig, AudioSource, BufferStorage, CalibrateParams, CalibrationProgress, CheckWordsParams, ClipParams, ClipSaved, Config, EnabledParams, EngineState, HotkeyAction, HotkeyBinding, Status, TrackStatus, Trigger, UpdateConfig, UpdateInfo, VoiceConfig, VoiceHeard, VoiceState, events, methods};
 use lance_mkv::TrackSpec;
 use lance_voice::{VoiceCommand, VoiceEngine};
 use parking_lot::Mutex;
@@ -24,18 +26,15 @@ use serde_json::Value;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
 use windows::Win32::System::Threading::GetCurrentProcess;
 
-pub type ConfigListener = Box<dyn Fn(&Config) -> Vec<String> + Send + Sync>;
+pub type ConfigListener = Box<dyn Fn(&Config) -> Vec<Msg> + Send + Sync>;
 pub type QuitListener = Box<dyn Fn() + Send + Sync>;
 
-pub const bufferOff: &str = "O buffer de replay está desligado";
-pub const bufferStarting: &str = "O buffer de replay ainda está iniciando";
-pub const notRecording: &str = "Não há gravação em andamento";
 const freshWait: Duration = Duration::from_millis(400);
 const stopWait: Duration = Duration::from_millis(600);
 const retryEvery: Duration = Duration::from_secs(5);
@@ -89,17 +88,17 @@ struct Pipes {
 struct Plan {
     videoKey: Option<lance_ipc::VideoConfig>,
     audioKey: Option<AudioKey>,
-    audioError: Option<String>,
+    audioError: Option<Msg>,
     audioRetryAt: Option<Instant>,
     bufferKey: Option<(BufferStorage, String)>,
-    bufferError: Option<String>,
+    bufferError: Option<Msg>,
     bufferRetryAt: Option<Instant>,
     voiceKey: Option<VoiceConfig>,
-    voiceError: Option<String>,
+    voiceError: Option<Msg>,
     lastMonitorCheck: Option<Instant>,
     videoProgress: Option<Progress>,
     audioProgress: Option<Progress>,
-    stallError: Option<String>,
+    stallError: Option<Msg>,
 }
 
 struct Meter {
@@ -136,9 +135,11 @@ pub struct Engine {
     abandonClips: AtomicBool,
     stopping: AtomicBool,
     meter: Mutex<Meter>,
-    lastClip: Mutex<Option<String>>,
+    lastClip: Mutex<Option<(String, f64)>>,
     ipcError: Mutex<Option<String>>,
     videoPriority: i32,
+    calibrating: AtomicUsize,
+    updater: OnceLock<Arc<Updater>>,
 }
 
 pub fn clipSeconds(requested: Option<u32>, fallback: u32) -> u32 {
@@ -167,7 +168,56 @@ impl Drop for ClipFile<'_> {
 }
 
 fn toValue<T: Serialize>(v: &T) -> ApiResult {
-    serde_json::to_value(v).map_err(|e| format!("Erro interno: {e}"))
+    serde_json::to_value(v).map_err(|e| Msg::new("core.internal").arg(e))
+}
+
+pub struct TooltipParts {
+    pub savingClips: usize,
+    pub bufferEnabled: bool,
+    pub bufferedMinutes: f64,
+    pub targetMinutes: f64,
+    pub recordingSeconds: Option<f64>,
+    pub voice: VoiceState,
+    pub pipeBusy: bool,
+    pub lastClip: Option<(String, f64)>,
+    pub update: Option<UpdateTip>,
+}
+
+pub fn tooltipText(lang: Lang, p: &TooltipParts) -> String {
+    let t = |m: Msg| m.text(lang);
+    if p.savingClips > 0 {
+        let saving = if p.savingClips == 1 { Msg::new("tray.tip.savingClips.one") } else { Msg::new("tray.tip.savingClips.other").arg(p.savingClips) };
+        return format!("Lance\n{}", t(saving));
+    }
+    let buffer = if !p.bufferEnabled { t(Msg::new("tray.tip.bufferPaused")) } else { t(Msg::new("tray.tip.buffer").arg(lang.decimal(p.bufferedMinutes.min(p.targetMinutes), 1)).arg(lang.decimal(p.targetMinutes, 0))) };
+    let recText = p.recordingSeconds.map(|s| t(Msg::new("tray.tip.recording").arg(formatClock(s)))).unwrap_or_default();
+    let voice = match p.voice {
+        VoiceState::Off => t(Msg::new("tray.tip.voiceOff")),
+        VoiceState::Unavailable => t(Msg::new("tray.tip.voiceUnavailable")),
+        _ => t(Msg::new("tray.tip.voiceOn")),
+    };
+    let mut text = format!("Lance\n{buffer}{recText}\n{voice}");
+    let update = match &p.update {
+        Some(UpdateTip::Ready(v)) => Some(t(Msg::new("tray.tip.updateReady").arg(v))),
+        Some(UpdateTip::Updated(v)) => Some(t(Msg::new("tray.tip.updated").arg(v))),
+        None => None,
+    };
+    if p.pipeBusy {
+        text = format!("Lance\n{}\n{buffer}{recText}", t(Msg::new("tray.tip.pipeBusy")));
+    }
+    if let Some(u) = update {
+        text.push('\n');
+        text.push_str(&u);
+    }
+    if let Some((at, seconds)) = p.lastClip.as_ref().filter(|_| !p.pipeBusy) {
+        text.push('\n');
+        text.push_str(&t(Msg::new("tray.tip.lastClip").arg(at).arg(format!("{seconds:.0}"))));
+    }
+    text.chars().take(120).collect()
+}
+
+fn pickError(plan: &Plan, video: Option<Msg>, write: Option<Msg>, rec: Option<Msg>, voiceEnabled: bool) -> Option<Msg> {
+    video.or_else(|| plan.stallError.clone()).or_else(|| plan.audioError.clone()).or_else(|| plan.bufferError.clone()).or(write).or(rec).or_else(|| if voiceEnabled { plan.voiceError.clone() } else { None })
 }
 
 fn memoryMb() -> f64 {
@@ -204,6 +254,7 @@ impl Engine {
     pub fn new(store: ConfigStore, config: Config, bus: EventBus, sounds: Arc<Sounds>) -> Arc<Self> {
         let videoPriority = std::env::var("LANCE_VIDEO_PRIORITY").ok().and_then(|v| v.trim().parse::<i32>().ok()).map_or(defaultVideoPriority, |p| p.clamp(-2, 2));
         let meter = Meter { at: Instant::now(), cycles: crate::util::processCycles(), tsc: crate::util::tsc(), encoded: 0, cpu: 0.0, fps: 0.0 };
+        bus.setLang(Lang::parse(&config.general.language));
         let engine = Arc::new_cyclic(|me| Self {
             me: me.clone(),
             store,
@@ -232,6 +283,8 @@ impl Engine {
             lastClip: Mutex::new(None),
             ipcError: Mutex::new(None),
             videoPriority,
+            calibrating: AtomicUsize::new(0),
+            updater: OnceLock::new(),
         });
         engine.startActions();
         engine
@@ -269,6 +322,7 @@ impl Engine {
     }
 
     pub fn start(&self) {
+        crate::util::holdMta();
         let (tx, rx) = unbounded::<Ctl>();
         let weak = self.me.clone();
         let spawned = std::thread::Builder::new().name("lance-engine".into()).spawn(move || {
@@ -364,6 +418,33 @@ impl Engine {
         self.hooks.lock().onQuit = Some(listener);
     }
 
+    pub fn setUpdater(&self, u: Arc<Updater>) {
+        if self.updater.set(u).is_err() {
+            log::warn!("updater already set");
+        }
+        self.refreshTray();
+    }
+
+    pub fn updater(&self) -> Option<&Arc<Updater>> {
+        self.updater.get()
+    }
+
+    pub fn updateClosing(&self) -> bool {
+        self.updater.get().is_some_and(|u| u.closingForInstall())
+    }
+
+    pub fn updateBlocker(&self) -> Option<&'static str> {
+        if self.isRecording() || self.recordingWanted.load(Ordering::Acquire) {
+            Some("recording")
+        } else if self.activeClips.load(Ordering::Acquire) > 0 {
+            Some("saving")
+        } else if self.voiceTestActive() || self.calibrating.load(Ordering::Acquire) > 0 {
+            Some("voiceTest")
+        } else {
+            None
+        }
+    }
+
     pub fn setTray(&self, tray: TrayHandle) {
         self.hooks.lock().tray = Some(tray);
         self.refreshTray();
@@ -375,6 +456,10 @@ impl Engine {
 
     pub fn bus(&self) -> &EventBus {
         &self.bus
+    }
+
+    pub fn lang(&self) -> Lang {
+        Lang::parse(&self.config.lock().general.language)
     }
 
     fn reconcile(&self) {
@@ -431,7 +516,7 @@ impl Engine {
                 }
             }
             Err(e) => {
-                let message = format!("Não foi possível criar o buffer de replay: {e:#}");
+                let message = Msg::new("buffer.createFailed").arg(format!("{e:#}"));
                 log::error!("{message}");
                 let old = self.hub.state.lock().setBuffer(None);
                 drop(old);
@@ -508,8 +593,8 @@ impl Engine {
                 p.audioRetryAt = None;
             }
             Err(e) => {
-                let message = format!("Áudio indisponível: {e:#}");
-                if p.audioError.as_deref() != Some(message.as_str()) {
+                let message = Msg::new("audio.unavailable").arg(format!("{e:#}"));
+                if p.audioError.as_ref() != Some(&message) {
                     log::error!("{message}");
                 }
                 p.audioError = Some(message);
@@ -534,8 +619,9 @@ impl Engine {
         (onCommand, onHeard)
     }
 
-    fn voiceHeard(&self, heard: VoiceHeard) {
-        log::info!("voz: '{}' conf {:.2} aceito {} {:?}", heard.text, heard.confidence, heard.accepted, heard.reason);
+    fn voiceHeard(&self, mut heard: VoiceHeard) {
+        localizeHeard(&mut heard, self.lang());
+        log::info!("voz: '{}' conf {:.2} aceito {} {:?} {:?}", heard.text, heard.confidence, heard.accepted, heard.reasonCode, heard.reason);
         if heard.accepted && self.config.lock().voice.confirmationSound {
             self.sounds.play(Cue::VoiceHeard);
         }
@@ -544,7 +630,7 @@ impl Engine {
 
     fn reconcileVoice(&self, c: &Config) {
         let test = self.voiceTestMode.load(Ordering::Acquire);
-        let want = (c.voice.enabled || test).then(|| VoiceConfig { enabled: true, ..c.voice.clone() });
+        let want = (c.voice.enabled || test).then(|| VoiceConfig { enabled: true, language: effectiveVoiceLanguage(c), ..c.voice.clone() });
         if self.plan.lock().voiceKey == want {
             if let Some(v) = self.pipes.lock().voice.as_ref() {
                 v.setTestMode(test);
@@ -624,7 +710,7 @@ impl Engine {
             }
             return;
         }
-        let message = if videoStalled { format!("O vídeo parou de chegar há {} s; reiniciando a captura", videoIdle.as_secs()) } else { format!("O áudio parou de chegar há {} s; reiniciando o áudio", audioIdle.as_secs()) };
+        let message = if videoStalled { Msg::new("capture.videoStalled").arg(videoIdle.as_secs()) } else { Msg::new("capture.audioStalled").arg(audioIdle.as_secs()) };
         log::error!("{message}");
         p.stallError = Some(message);
         if videoStalled {
@@ -749,8 +835,9 @@ impl Engine {
         } else {
             EngineState::Starting
         };
-        let voiceError = if c.voice.enabled { plan.voiceError.clone() } else { None };
-        let lastError = v.error.clone().or_else(|| plan.stallError.clone()).or_else(|| plan.audioError.clone()).or_else(|| plan.bufferError.clone()).or(writeError).or(recError).or(voiceError);
+        let last = pickError(&plan, v.error.clone(), writeError, recError, c.voice.enabled);
+        drop(plan);
+        let lang = Lang::parse(&c.general.language);
         let audioTracks = audioTracks.filter(|t| !t.is_empty()).unwrap_or_else(|| c.audio.tracks.iter().map(|t| TrackStatus { id: t.id.clone(), name: t.name.clone(), activeSources: Vec::new() }).collect());
         Status {
             state,
@@ -774,42 +861,40 @@ impl Engine {
             cpuPercent,
             memoryMb: (memoryMb() * 10.0).round() / 10.0,
             audioTracks,
-            lastError,
+            lastError: last.as_ref().map(|m| m.text(lang)),
+            lastErrorCode: last.as_ref().map(|m| m.code.to_string()),
+            lastErrorArgs: last.as_ref().map(|m| m.argTexts(lang)).unwrap_or_default(),
         }
     }
 
     pub fn tooltip(&self) -> String {
-        let clips = self.activeClips.load(Ordering::Acquire);
-        if self.stopping.load(Ordering::Acquire) && clips > 0 {
-            return format!("Lance\nSalvando {clips} clipe(s) antes de sair…");
-        }
+        let update = self.updater.get().and_then(|u| u.tip());
         let c = self.config();
+        let lang = Lang::parse(&c.general.language);
+        let clips = self.activeClips.load(Ordering::Acquire);
+        let savingClips = if self.stopping.load(Ordering::Acquire) { clips } else { 0 };
         let buffered = self.hub.state.lock().buffer.as_ref().map_or(0, |b| b.bufferedHns()) as f64 / 1e7;
-        let buffer = if !c.buffer.enabled {
-            "Buffer pausado".to_string()
-        } else {
-            let target = c.buffer.seconds as f64 / 60.0;
-            format!("Buffer: {:.1} de {:.0} min", (buffered / 60.0).min(target), target).replace('.', ",")
+        let recordingSeconds = if self.recorder.lock().is_some() { self.hub.state.lock().recording.as_ref().map(|r| match r.firstPts { Some(f) if r.newestPts > f => (r.newestPts - f) as f64 / 1e7, _ => 0.0 }) } else { None };
+        let voice = if savingClips > 0 { VoiceState::Off } else { self.voiceState(&c) };
+        let parts = TooltipParts {
+            savingClips,
+            bufferEnabled: c.buffer.enabled,
+            bufferedMinutes: buffered / 60.0,
+            targetMinutes: c.buffer.seconds as f64 / 60.0,
+            recordingSeconds,
+            voice,
+            pipeBusy: self.ipcError.lock().is_some(),
+            lastClip: self.lastClip.lock().clone(),
+            update,
         };
-        let recSeconds = if self.recorder.lock().is_some() { self.hub.state.lock().recording.as_ref().map(|r| match r.firstPts { Some(f) if r.newestPts > f => (r.newestPts - f) as f64 / 1e7, _ => 0.0 }) } else { None };
-        let recText = recSeconds.map(|s| format!(" · Gravando {}", formatClock(s))).unwrap_or_default();
-        let voice = match self.voiceState(&c) {
-            VoiceState::Off => "Voz: desligada",
-            VoiceState::Unavailable => "Voz: indisponível",
-            _ => "Voz: ligada",
-        };
-        let mut text = format!("Lance\n{buffer}{recText}\n{voice}");
-        if self.ipcError.lock().is_some() {
-            text = format!("Lance\nApp não consegue conectar (pipe ocupado)\n{buffer}{recText}");
-        } else if let Some(last) = self.lastClip.lock().as_ref() {
-            text.push_str(&format!("\nÚltimo clipe: {last}"));
-        }
-        text.chars().take(120).collect()
+        tooltipText(lang, &parts)
     }
 
     pub fn menuState(&self) -> TrayMenuState {
+        let update = self.updater.get().and_then(|u| u.trayItem());
         let c = self.config.lock().clone();
-        TrayMenuState { recording: self.recorder.lock().is_some(), voiceEnabled: c.voice.enabled, bufferEnabled: c.buffer.enabled }
+        let recording = self.recorder.lock().is_some();
+        TrayMenuState { recording, voiceEnabled: c.voice.enabled, bufferEnabled: c.buffer.enabled, lang: Lang::parse(&c.general.language), update: update.map(|u| u.0), updateBlocked: update.is_some_and(|u| !u.1) }
     }
 
     fn refreshTray(&self) {
@@ -892,6 +977,9 @@ impl Engine {
         if self.stopping.swap(true, Ordering::AcqRel) {
             return;
         }
+        if let Some(u) = self.updater.get() {
+            u.stop();
+        }
         let t0 = Instant::now();
         if let Some((tx, h)) = self.ticker.lock().take() {
             let _ = tx.send(());
@@ -921,20 +1009,29 @@ impl Engine {
         log::info!("motor parado em {} ms", t0.elapsed().as_millis());
     }
 
-    fn applyConfig(&self, config: Config) -> Result<Config, String> {
+    fn applyConfig(&self, config: Config) -> Result<Config, Msg> {
         let _guard = self.applyLock.lock();
         self.applyLocked(config)
     }
 
-    fn applyLocked(&self, config: Config) -> Result<Config, String> {
+    fn applyLocked(&self, config: Config) -> Result<Config, Msg> {
         let (saved, issues) = self.store.apply(config)?;
         for i in &issues {
             log::info!("configuração ajustada: {i}");
         }
-        let previousMonitor = std::mem::replace(&mut *self.config.lock(), saved.clone()).video.monitorId;
-        if saved.video.monitorId != previousMonitor && shouldWaitForMonitor(&saved.video.monitorId, monitorExists(&saved.video.monitorId)) {
+        let previous = std::mem::replace(&mut *self.config.lock(), saved.clone());
+        if previous.general.language != saved.general.language {
+            log::info!("idioma: {} -> {}", previous.general.language, saved.general.language);
+        }
+        self.bus.setLang(Lang::parse(&saved.general.language));
+        if previous.updates != saved.updates {
+            if let Some(u) = self.updater.get() {
+                u.configChanged(&previous.updates, &saved.updates);
+            }
+        }
+        if saved.video.monitorId != previous.video.monitorId && shouldWaitForMonitor(&saved.video.monitorId, monitorExists(&saved.video.monitorId)) {
             log::warn!("configuração: monitor {} não está conectado", saved.video.monitorId);
-            self.bus.emitError(&format!("O monitor {} não está conectado; a captura fica parada até ele voltar", saved.video.monitorId));
+            self.bus.emitError(&Msg::new("monitor.notConnected").arg(&saved.video.monitorId));
         }
         self.sounds.configure(saved.general.soundVolume, saved.general.playSounds);
         let warnings = {
@@ -951,14 +1048,14 @@ impl Engine {
         Ok(saved)
     }
 
-    fn mutateConfig(&self, f: impl FnOnce(&mut Config)) -> Result<Config, String> {
+    fn mutateConfig(&self, f: impl FnOnce(&mut Config)) -> Result<Config, Msg> {
         let _guard = self.applyLock.lock();
         let mut c = self.config();
         f(&mut c);
         self.applyLocked(c)
     }
 
-    fn reportFailure(&self, what: &str, error: &str) {
+    fn reportFailure(&self, what: &str, error: &Msg) {
         log::warn!("{what}: {error}");
         self.sounds.play(Cue::Error);
         self.bus.emitError(error);
@@ -984,29 +1081,32 @@ impl Engine {
             let _ = engine.clipFrom(seconds, trigger);
         });
         if let Err(e) = spawned {
-            self.reportFailure("clipe", &format!("Não foi possível iniciar o clipe: {e}"));
+            self.reportFailure("clipe", &Msg::new("clip.startFailed").arg(e));
         }
     }
 
-    fn makeClip(&self, seconds: u32, trigger: Trigger) -> Result<ClipSaved, String> {
+    fn makeClip(&self, seconds: u32, trigger: Trigger) -> Result<ClipSaved, Msg> {
         if self.stopping.load(Ordering::Acquire) {
-            return Err("O Lance está encerrando".into());
+            return Err(Msg::new("core.shuttingDown"));
         }
         self.activeClips.fetch_add(1, Ordering::AcqRel);
         let _guard = ClipGuard(&self.activeClips);
+        if self.updateClosing() {
+            return Err(Msg::new("update.installing"));
+        }
         crate::util::setThreadBelowNormal();
         let requested = Instant::now();
         let now = nowHns();
         let c = self.config();
         if !c.buffer.enabled {
-            return Err(bufferOff.into());
+            return Err(Msg::new("buffer.off"));
         }
         let seconds = seconds.clamp(minClipSeconds, maxBufferSeconds);
         let target = c.buffer.seconds.max(1);
         let capped = seconds >= target;
         let seconds = seconds.min(target);
         if self.hub.state.lock().buffer.is_none() {
-            return Err(self.plan.lock().bufferError.clone().unwrap_or_else(|| bufferStarting.into()));
+            return Err(self.plan.lock().bufferError.clone().unwrap_or_else(|| Msg::new("buffer.starting")));
         }
         let deadline = Instant::now() + freshWait;
         loop {
@@ -1017,19 +1117,19 @@ impl Engine {
             std::thread::sleep(Duration::from_millis(5));
         }
         let waited = requested.elapsed();
-        let view = self.hub.state.lock().buffer.as_ref().ok_or_else(|| bufferOff.to_string())?.view().map_err(|e| format!("{e:#}"))?;
-        let mut plans = view.snapshotPlans(now - seconds as i64 * 10_000_000, now, capped).map_err(|e| format!("{e:#}"))?;
+        let view = self.hub.state.lock().buffer.as_ref().ok_or_else(|| Msg::new("buffer.off"))?.view().map_err(|e| fromError(&e, "clip.saveFailed"))?;
+        let mut plans = view.snapshotPlans(now - seconds as i64 * 10_000_000, now, capped).map_err(|e| fromError(&e, "clip.saveFailed"))?;
         drop(view);
         let mut idList: Vec<Vec<String>> = {
             let h = self.hub.state.lock();
             plans.iter().map(|p| h.idsFor(p.epoch)).collect()
         };
-        let (Some(plan), Some(ids)) = (plans.pop(), idList.pop()) else { return Err("O buffer ainda não tem vídeo".into()) };
+        let (Some(plan), Some(ids)) = (plans.pop(), idList.pop()) else { return Err(Msg::new("clip.noVideo")) };
         if plan.packetCount() == 0 {
-            return Err("O buffer ainda não tem vídeo".into());
+            return Err(Msg::new("clip.noVideo"));
         }
         let dir = PathBuf::from(&c.output.clipsDirectory);
-        let (path, file) = clip::reserveName(&dir, &crate::util::localTime().fileStamp()).map_err(|e| format!("Não foi possível criar o arquivo do clipe: {e:#}"))?;
+        let (path, file) = clip::reserveName(&dir, &crate::util::localTime().fileStamp()).map_err(|e| Msg::new("clip.createFileFailed").arg(format!("{e:#}")))?;
         let t = Instant::now();
         let (saved, written) = self.writeClip(&plan, &ids, &c, &path, file, trigger)?;
         let writeMs = t.elapsed().as_millis();
@@ -1041,7 +1141,7 @@ impl Engine {
         self.bus.emit(events::clipSaved, &saved);
         self.sounds.play(Cue::ClipSaved);
         let stamp = crate::util::localTime();
-        *self.lastClip.lock() = Some(format!("{:02}:{:02} ({:.0} s)", stamp.hour, stamp.minute, duration));
+        *self.lastClip.lock() = Some((format!("{:02}:{:02}", stamp.hour, stamp.minute), duration));
         self.refreshTray();
         if !plans.is_empty() {
             self.writeOlderParts(plans, idList, path, c, trigger);
@@ -1049,7 +1149,7 @@ impl Engine {
         Ok(saved)
     }
 
-    fn writeClip(&self, plan: &SnapshotPlan<TrackSpec>, ids: &[String], c: &Config, path: &Path, file: File, trigger: Trigger) -> Result<(ClipSaved, clip::Written), String> {
+    fn writeClip(&self, plan: &SnapshotPlan<TrackSpec>, ids: &[String], c: &Config, path: &Path, file: File, trigger: Trigger) -> Result<(ClipSaved, clip::Written), Msg> {
         let names: Vec<Option<String>> = ids.iter().map(|id| c.audio.tracks.iter().find(|t| &t.id == id).map(|t| t.name.clone())).collect();
         let tracks = clip::withNames(&plan.tracks, &names);
         let _tracked = ClipFile::track(&self.clipFiles, path);
@@ -1057,15 +1157,15 @@ impl Engine {
             Ok(w) => w,
             Err(e) => {
                 let _ = std::fs::remove_file(path);
-                return Err(format!("Não foi possível salvar o clipe: {e:#}"));
+                return Err(fromError(&e, "clip.saveFailed"));
             }
         };
         if !self.claimClip(path) {
             let _ = std::fs::remove_file(path);
-            return Err("O Lance encerrou antes de terminar o clipe".into());
+            return Err(Msg::new("clip.interrupted"));
         }
         let meta = clip::buildMeta("clip", trigger, written.durationHns as f64 / 1e7, &tracks, ids);
-        let sidecar = clip::writeSidecar(path, &meta).map_err(|e| format!("Não foi possível salvar os dados do clipe: {e:#}"))?;
+        let sidecar = clip::writeSidecar(path, &meta).map_err(|e| Msg::new("clip.sidecarFailed").arg(format!("{e:#}")))?;
         let saved = ClipSaved { path: path.to_string_lossy().into_owned(), sidecarPath: sidecar.to_string_lossy().into_owned(), seconds: meta.durationSeconds, trigger };
         Ok((saved, written))
     }
@@ -1079,7 +1179,7 @@ impl Engine {
             let dir = main.parent().map(Path::to_path_buf).unwrap_or_default();
             for (i, (plan, ids)) in plans.into_iter().zip(idList).enumerate() {
                 let t = Instant::now();
-                let result = clip::reserveStem(&dir, &clip::partStem(&main, i + 1)).map_err(|e| format!("Não foi possível criar o arquivo do clipe: {e:#}")).and_then(|(path, file)| engine.writeClip(&plan, &ids, &c, &path, file, trigger).map(|r| (path, r)));
+                let result = clip::reserveStem(&dir, &clip::partStem(&main, i + 1)).map_err(|e| Msg::new("clip.createFileFailed").arg(format!("{e:#}"))).and_then(|(path, file)| engine.writeClip(&plan, &ids, &c, &path, file, trigger).map(|r| (path, r)));
                 match result {
                     Ok((path, (saved, written))) => {
                         log::info!("clipe salvo (parte anterior {}): {} ({:.2} s, {} pacotes, época {}, escrita {} ms)", i + 1, path.display(), written.durationHns as f64 / 1e7, written.packets, plan.epoch, t.elapsed().as_millis());
@@ -1091,19 +1191,23 @@ impl Engine {
         });
         if let Err(e) = spawned {
             self.activeClips.fetch_sub(1, Ordering::AcqRel);
-            self.reportFailure("clipe", &format!("Não foi possível salvar a parte anterior do clipe: {e}"));
+            self.reportFailure("clipe", &Msg::new("clip.olderPartFailed").arg(e));
         }
     }
 
-    fn startRecordingInner(&self, trigger: Trigger) -> Result<String, String> {
+    fn startRecordingInner(&self, trigger: Trigger) -> Result<String, Msg> {
         let _g = self.recordLock.lock();
         if self.stopping.load(Ordering::Acquire) {
-            return Err("O Lance está encerrando".into());
+            return Err(Msg::new("core.shuttingDown"));
         }
         if let Some(r) = self.recorder.lock().as_ref() {
             return Ok(r.path.lock().to_string_lossy().into_owned());
         }
         self.recordingWanted.store(true, Ordering::Release);
+        if self.updateClosing() {
+            self.recordingWanted.store(false, Ordering::Release);
+            return Err(Msg::new("update.installing"));
+        }
         self.kick();
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -1118,13 +1222,13 @@ impl Engine {
             if Instant::now() >= deadline || self.stopping.load(Ordering::Acquire) {
                 self.recordingWanted.store(false, Ordering::Release);
                 self.kick();
-                let detail = self.status().lastError.unwrap_or_else(|| "o vídeo não iniciou".into());
-                return Err(format!("Não foi possível começar a gravar: {detail}"));
+                let detail = self.lastError().unwrap_or_else(|| Msg::new("recording.videoNotStarted"));
+                return Err(Msg::new("recording.startFailed").inner(detail));
             }
             std::thread::sleep(Duration::from_millis(20));
         }
         let c = self.config();
-        let (tracks, ids) = self.hub.state.lock().layout().ok_or_else(|| "O vídeo parou antes de começar a gravar".to_string())?;
+        let (tracks, ids) = self.hub.state.lock().layout().ok_or_else(|| Msg::new("recording.videoStopped"))?;
         let names: Vec<Option<String>> = ids.iter().map(|id| c.audio.tracks.iter().find(|t| &t.id == id).map(|t| t.name.clone())).collect();
         let tracks = clip::withNames(&tracks, &names);
         let bus = self.bus.clone();
@@ -1139,7 +1243,7 @@ impl Engine {
             Err(e) => {
                 self.recordingWanted.store(false, Ordering::Release);
                 self.kick();
-                return Err(format!("Não foi possível criar o arquivo da gravação: {e:#}"));
+                return Err(Msg::new("recording.createFileFailed").arg(format!("{e:#}")));
             }
         };
         let video = tracks.iter().find_map(|t| if let TrackSpec::Video(v) = t { Some(v.clone()) } else { None });
@@ -1161,9 +1265,9 @@ impl Engine {
         Ok(path)
     }
 
-    fn stopRecordingInner(&self, trigger: Trigger) -> Result<ClipSaved, String> {
+    fn stopRecordingInner(&self, trigger: Trigger) -> Result<ClipSaved, Msg> {
         let _g = self.recordLock.lock();
-        let Some(recorder) = self.recorder.lock().take() else { return Err(notRecording.into()) };
+        let Some(recorder) = self.recorder.lock().take() else { return Err(Msg::new("recording.notRunning")) };
         let stopAt = nowHns();
         if let Some(r) = self.hub.state.lock().recording.as_mut() {
             r.stopAt = Some(stopAt);
@@ -1230,7 +1334,7 @@ impl Engine {
 
     pub fn handleTray(&self, command: TrayCommand) {
         let result = match command {
-            TrayCommand::OpenUi => uilaunch::launchUi().map(|_| ()).map_err(|e| e.to_string()),
+            TrayCommand::OpenUi => uilaunch::launchUi().map(|_| ()),
             TrayCommand::ClipNow => {
                 self.clipAsync(crate::tray::clipNowSeconds, Trigger::Tray);
                 Ok(())
@@ -1238,6 +1342,10 @@ impl Engine {
             TrayCommand::ToggleRecording => self.toggleRecording(Trigger::Tray).map(|_| ()),
             TrayCommand::ToggleVoice => self.mutateConfig(|c| c.voice.enabled = !c.voice.enabled).map(|_| ()),
             TrayCommand::ToggleBuffer => self.mutateConfig(|c| c.buffer.enabled = !c.buffer.enabled).map(|_| ()),
+            TrayCommand::InstallUpdate => match self.updater.get() {
+                Some(u) => u.installManual().map(|_| ()),
+                None => Err(Msg::new("ipc.notSupported").arg(methods::installUpdate)),
+            },
             TrayCommand::Exit => {
                 self.requestQuit();
                 Ok(())
@@ -1292,18 +1400,32 @@ impl Engine {
         }
     }
 
-    fn withVoice<T>(&self, f: impl FnOnce(&VoiceEngine) -> Result<T, String>) -> Result<T, String> {
-        let running = self.pipes.lock().voice.clone();
-        if let Some(v) = running {
-            return f(&v);
-        }
+    fn withVoice<T>(&self, language: &str, f: impl FnOnce(&VoiceEngine, &str) -> Result<T, Msg>) -> Result<T, Msg> {
         let c = self.config();
+        let wanted = if language.trim().is_empty() { effectiveVoiceLanguage(&c) } else { Lang::parse(language).tag().to_string() };
+        let runningLanguage = self.plan.lock().voiceKey.as_ref().map(|k| k.language.clone());
+        let running = self.pipes.lock().voice.clone().filter(|_| runningLanguage.as_deref() == Some(wanted.as_str()));
+        if let Some(v) = running {
+            return f(&v, &wanted);
+        }
         let noop: CommandFn = Arc::new(|_| {});
         let (_, onHeard) = self.voiceCallbacks();
-        let temp = startEngine(&c.voice, noop, onHeard)?;
-        let r = f(&temp);
+        let temp = startEngine(&VoiceConfig { language: wanted.clone(), ..c.voice.clone() }, noop, onHeard)?;
+        let r = f(&temp, &wanted);
         drop(temp);
         r
+    }
+
+    pub fn lastError(&self) -> Option<Msg> {
+        let voiceEnabled = self.config.lock().voice.enabled;
+        let writeError = {
+            let h = self.hub.state.lock();
+            h.buffer.as_ref().and_then(|b| b.health().or_else(|| h.pushHealth()))
+        };
+        let video = self.pipes.lock().video.as_ref().and_then(|v| v.shared.status.lock().error.clone());
+        let recError = self.recorder.lock().as_ref().and_then(|r| r.error.lock().clone());
+        let plan = self.plan.lock();
+        pickError(&plan, video, writeError, recError, voiceEnabled)
     }
 }
 
@@ -1322,17 +1444,17 @@ impl ApiHandler for Engine {
     }
 
     fn listMonitors(&self) -> ApiResult {
-        let list = monitors::listMonitors().map_err(|e| format!("Não foi possível listar os monitores: {e}"))?;
+        let list = monitors::listMonitors().map_err(|e| Msg::new("monitors.listFailed").arg(e))?;
         toValue(&list)
     }
 
     fn listAudioDevices(&self) -> ApiResult {
-        let list = lance_audio::listDevices().map_err(|e| format!("Não foi possível listar os dispositivos de áudio: {e:#}"))?;
+        let list = lance_audio::listDevices().map_err(|e| Msg::new("audio.listDevicesFailed").arg(format!("{e:#}")))?;
         toValue(&list)
     }
 
     fn listAudioApps(&self) -> ApiResult {
-        let list = lance_audio::listAudioApps().map_err(|e| format!("Não foi possível listar os aplicativos com áudio: {e:#}"))?;
+        let list = lance_audio::listAudioApps().map_err(|e| Msg::new("audio.listAppsFailed").arg(format!("{e:#}")))?;
         toValue(&list)
     }
 
@@ -1366,6 +1488,9 @@ impl ApiHandler for Engine {
     }
 
     fn voiceTestFrom(&self, params: EnabledParams, client: u64) -> ApiResult {
+        if params.enabled && self.updateClosing() {
+            return Err(Msg::new("update.installing"));
+        }
         *self.voiceTestOwner.lock() = params.enabled.then(|| (client, Instant::now()));
         self.setVoiceTest(params.enabled);
         Ok(Value::Null)
@@ -1376,17 +1501,29 @@ impl ApiHandler for Engine {
     }
 
     fn calibrateWakeWord(&self, params: CalibrateParams) -> ApiResult {
+        if params.word.trim().is_empty() {
+            return Err(Msg::new("voice.calibrate.emptyWord"));
+        }
         let bus = self.bus.clone();
         let samples = if params.samples == 0 { 3 } else { params.samples };
         let onProgress = move |p: CalibrationProgress| {
             bus.emit(events::calibrationProgress, &p);
         };
-        let result = self.withVoice(|v| v.calibrate(&params.word, samples, &onProgress).map_err(|e| format!("{e:#}")))?;
+        self.calibrating.fetch_add(1, Ordering::AcqRel);
+        let _calibrating = ClipGuard(&self.calibrating);
+        if self.updateClosing() {
+            return Err(Msg::new("update.installing"));
+        }
+        let result = self.withVoice(&params.language, |v, lang| {
+            let mut r = v.calibrate(&params.word, samples, &onProgress).map_err(|e| Msg::fromCode(e.code(), &e.args()).unwrap_or_else(|| Msg::new("voice.calibrate.failed").arg(&e)))?;
+            r.language = lang.to_string();
+            Ok(r)
+        })?;
         toValue(&result)
     }
 
     fn checkWords(&self, params: CheckWordsParams) -> ApiResult {
-        let result = self.withVoice(|v| Ok(v.checkWords(&params.words)))?;
+        let result = self.withVoice("", |v, _| Ok(v.checkWords(&params.words)))?;
         toValue(&result)
     }
 
@@ -1394,6 +1531,44 @@ impl ApiHandler for Engine {
         log::info!("encerramento pedido via IPC");
         self.requestQuit();
         Ok(Value::Null)
+    }
+
+    fn getUpdate(&self) -> ApiResult {
+        let u = self.updater.get().ok_or_else(|| Msg::new("ipc.notSupported").arg(methods::getUpdate))?;
+        toValue(&u.info())
+    }
+
+    fn checkUpdates(&self) -> ApiResult {
+        let u = self.updater.get().ok_or_else(|| Msg::new("ipc.notSupported").arg(methods::checkUpdates))?;
+        toValue(&u.checkManual()?)
+    }
+
+    fn installUpdate(&self) -> ApiResult {
+        let u = self.updater.get().ok_or_else(|| Msg::new("ipc.notSupported").arg(methods::installUpdate))?;
+        toValue(&u.installManual()?)
+    }
+}
+
+impl UpdateHost for Engine {
+    fn blocker(&self) -> Option<&'static str> {
+        self.updateBlocker()
+    }
+
+    fn updateConfig(&self) -> UpdateConfig {
+        self.config.lock().updates.clone()
+    }
+
+    fn emit(&self, info: &UpdateInfo) {
+        self.bus.emit(events::updateChanged, info);
+    }
+
+    fn refreshTray(&self) {
+        Engine::refreshTray(self);
+    }
+
+    fn quit(&self) {
+        log::info!("encerrando para instalar a atualização");
+        self.requestQuit();
     }
 }
 
@@ -1408,5 +1583,70 @@ mod tests {
         assert_eq!(clipSeconds(Some(3), 60), minClipSeconds);
         assert_eq!(clipSeconds(Some(30), 60), 30);
         assert_eq!(clipSeconds(Some(99_999), 60), maxBufferSeconds);
+    }
+
+    #[test]
+    fn statusAndTrayFollowTheConfigLanguage() {
+        use crate::config::DefaultDirs;
+        let dir = crate::util::testDir("engine-lang");
+        let store = ConfigStore { path: dir.join("config.json"), dirs: DefaultDirs { clips: dir.join("clips"), recordings: dir.join("rec"), buffer: dir.join("buffer") } };
+        let config = store.loadOrDefault();
+        let bus = EventBus::new();
+        let engine = Engine::new(store, config, bus.clone(), Arc::new(Sounds::new(0.0, false)));
+        assert_eq!(engine.lang(), Lang::En);
+        assert_eq!(bus.lang(), Lang::En);
+        engine.plan.lock().bufferError = Some(Msg::new("buffer.createFailed").arg("disk gone"));
+        let s = engine.status();
+        assert_eq!(s.lastError.as_deref(), Some("Couldn't create the replay buffer: disk gone"));
+        assert_eq!(s.lastErrorCode.as_deref(), Some("buffer.createFailed"));
+        assert_eq!(s.lastErrorArgs, vec!["disk gone".to_string()]);
+        assert_eq!(engine.lastError().map(|m| m.code), Some("buffer.createFailed"));
+        assert!(engine.tooltip().contains(" of "), "{}", engine.tooltip());
+        assert_eq!(engine.menuState().lang, Lang::En);
+        let mut pt = engine.config();
+        pt.general.language = "pt-BR".into();
+        engine.applyConfig(pt).unwrap();
+        assert_eq!(bus.lang(), Lang::PtBr);
+        let s = engine.status();
+        assert_eq!(s.lastError.as_deref(), Some("Não foi possível criar o buffer de replay: disk gone"));
+        assert_eq!(s.lastErrorCode.as_deref(), Some("buffer.createFailed"));
+        assert!(engine.tooltip().contains(" de "), "{}", engine.tooltip());
+        assert_eq!(engine.menuState().lang, Lang::PtBr);
+        let err = engine.clipFrom(30, Trigger::Ui).unwrap_err();
+        assert_eq!(err.code, "buffer.createFailed");
+        engine.plan.lock().bufferError = None;
+        assert_eq!(engine.clipFrom(30, Trigger::Ui).unwrap_err().code, "buffer.starting");
+        assert_eq!(engine.stopRecording().unwrap_err().code, "recording.notRunning");
+        engine.stop();
+        assert_eq!(engine.clipFrom(30, Trigger::Ui).unwrap_err().code, "core.shuttingDown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn parts() -> TooltipParts {
+        TooltipParts { savingClips: 0, bufferEnabled: true, bufferedMinutes: 2.25, targetMinutes: 10.0, recordingSeconds: None, voice: VoiceState::Listening, pipeBusy: false, lastClip: None, update: None }
+    }
+
+    #[test]
+    fn tooltipFollowsTheLanguage() {
+        assert_eq!(tooltipText(Lang::En, &parts()), "Lance\nBuffer: 2.2 of 10 min\nVoice: on");
+        assert_eq!(tooltipText(Lang::PtBr, &parts()), "Lance\nBuffer: 2,2 de 10 min\nVoz: ligada");
+        let rec = TooltipParts { recordingSeconds: Some(75.0), voice: VoiceState::Off, lastClip: Some(("14:05".into(), 30.4)), ..parts() };
+        assert_eq!(tooltipText(Lang::En, &rec), "Lance\nBuffer: 2.2 of 10 min · Recording 01:15\nVoice: off\nLast clip: 14:05 (30 s)");
+        assert_eq!(tooltipText(Lang::PtBr, &rec), "Lance\nBuffer: 2,2 de 10 min · Gravando 01:15\nVoz: desligada\nÚltimo clipe: 14:05 (30 s)");
+        let paused = TooltipParts { bufferEnabled: false, voice: VoiceState::Unavailable, pipeBusy: true, ..parts() };
+        assert_eq!(tooltipText(Lang::En, &paused), "Lance\nApp can't connect (pipe busy)\nBuffer paused");
+        assert_eq!(tooltipText(Lang::PtBr, &paused), "Lance\nApp não consegue conectar (pipe ocupado)\nBuffer pausado");
+        let unavailable = TooltipParts { voice: VoiceState::Unavailable, bufferedMinutes: 30.0, ..parts() };
+        assert_eq!(tooltipText(Lang::PtBr, &unavailable), "Lance\nBuffer: 10,0 de 10 min\nVoz: indisponível");
+        assert_eq!(tooltipText(Lang::En, &TooltipParts { savingClips: 1, ..parts() }), "Lance\nSaving 1 clip before exiting…");
+        assert_eq!(tooltipText(Lang::PtBr, &TooltipParts { savingClips: 3, ..parts() }), "Lance\nSalvando 3 clipes antes de sair…");
+        let long = TooltipParts { recordingSeconds: Some(4000.0), lastClip: Some(("23:59".into(), 7200.0)), ..parts() };
+        assert!(tooltipText(Lang::PtBr, &long).chars().count() <= 120);
+        let ready = TooltipParts { update: Some(UpdateTip::Ready("1.2.0".into())), lastClip: Some(("14:05".into(), 30.4)), ..parts() };
+        assert_eq!(tooltipText(Lang::En, &ready), "Lance\nBuffer: 2.2 of 10 min\nVoice: on\nUpdate 1.2.0 ready\nLast clip: 14:05 (30 s)");
+        assert_eq!(tooltipText(Lang::PtBr, &TooltipParts { update: Some(UpdateTip::Updated("1.2.0".into())), ..parts() }), "Lance\nBuffer: 2,2 de 10 min\nVoz: ligada\nAtualizado para 1.2.0");
+        let crowded = TooltipParts { recordingSeconds: Some(4000.0), lastClip: Some(("23:59".into(), 7200.0)), update: Some(UpdateTip::Ready("10.20.30".into())), ..parts() };
+        let text = tooltipText(Lang::PtBr, &crowded);
+        assert!(text.chars().count() <= 120 && text.contains("Atualização 10.20.30 pronta"), "{text}");
     }
 }

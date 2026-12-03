@@ -3,15 +3,19 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Win32.SafeHandles;
 
 namespace LanceSetup
 {
     public sealed class SetupError : Exception
     {
         public readonly int code;
-        public SetupError(string message, int code = ExitCodes.failed) : base(message) { this.code = code; }
-        public SetupError(string message, Exception inner) : base(message, inner) { code = ExitCodes.failed; }
+        public readonly Msg msg;
+        public SetupError(Msg msg, int code = ExitCodes.failed) : base(msg.text(T.en)) { this.msg = msg; this.code = code; }
+        public SetupError(Msg msg, Exception inner) : base(msg.text(T.en), inner) { this.msg = msg; code = ExitCodes.failed; }
+        public override string Message => msg.ToString();
     }
 
     public static class ExitCodes
@@ -31,13 +35,29 @@ namespace LanceSetup
     {
         public static readonly string tag = sanitize(Environment.GetEnvironmentVariable("LANCE_SETUP_TEST"));
         public static bool active => tag.Length > 0;
-        public static string home => envDir("LANCE_HOME");
-        public static string data => envDir("LANCE_DATA");
+        public static string home => active ? envDir("LANCE_HOME") : null;
+        public static string data => active ? envDir("LANCE_DATA") : null;
         public static bool valid => !active || home != null && data != null;
         public static string shotsDir => active ? envDir("LANCE_SETUP_SHOTS") : null;
         public static string monitor => active ? Environment.GetEnvironmentVariable("LANCE_SETUP_MONITOR") : null;
+        public static bool shotsRender => active && Environment.GetEnvironmentVariable("LANCE_SETUP_SHOTS_RENDER") == "1";
         public static bool noRuntime => active && Environment.GetEnvironmentVariable("LANCE_SETUP_NORUNTIME") == "1";
         public static string failAt => active ? Environment.GetEnvironmentVariable("LANCE_SETUP_FAIL") ?? "" : "";
+        public static bool launch => active && Environment.GetEnvironmentVariable("LANCE_SETUP_LAUNCH") == "1";
+
+        public static string pipe()
+        {
+            var name = (Environment.GetEnvironmentVariable("LANCE_PIPE") ?? "").Trim();
+            if (name.StartsWith(@"\\.\pipe\", StringComparison.OrdinalIgnoreCase)) name = name.Substring(9);
+            var usable = name.Length > 0 && name.IndexOf('\\') < 0 && !name.Equals("lance-core", StringComparison.OrdinalIgnoreCase);
+            return usable ? name : "lance-test-" + tag;
+        }
+
+        public static int waitSeconds(int normal)
+        {
+            if (!active) return normal;
+            return int.TryParse(Environment.GetEnvironmentVariable("LANCE_SETUP_WAIT"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) && s >= 0 ? s : normal;
+        }
 
         static string sanitize(string raw)
         {
@@ -59,16 +79,20 @@ namespace LanceSetup
     {
         public const string coreExe = "lance-core.exe";
         public const string uiExe = "Lance.exe";
-        public const string uninstallerExe = "Desinstalar Lance.exe";
+        public const string uninstallerExe = "Uninstall Lance.exe";
+        public const string legacyUninstallerExe = "Desinstalar Lance.exe";
         public const string shortcutFile = "Lance.lnk";
         public const string downloadUrl = "https://dotnet.microsoft.com/download/dotnet/10.0";
-        public static readonly string[] portableUninstall = { "Desinstalar.cmd", "desinstalar.ps1" };
-        public static readonly string[] knownItems = { coreExe, uiExe, "ffmpeg", "vosk", "models", "licenses", "LEIA-ME.txt", "Desinstalar.cmd", "desinstalar.ps1", uninstallerExe };
+        public static readonly string[] uninstallerExes = { uninstallerExe, legacyUninstallerExe };
+        public static readonly string[] portableUninstall = { "Uninstall.cmd", "uninstall.ps1" };
+        public static readonly string[] legacyPortableUninstall = { "Desinstalar.cmd", "desinstalar.ps1" };
+        public static readonly string[] knownItems = { coreExe, uiExe, "ffmpeg", "vosk", "models", "licenses", "README.txt", "LEIA-ME.txt", "CHANGELOG.md", "Uninstall.cmd", "uninstall.ps1", "Desinstalar.cmd", "desinstalar.ps1", uninstallerExe, legacyUninstallerExe };
         public const string logHint = "%TEMP%\\Lance-Setup.log";
 
+        public static bool isUninstallerName(string name) => uninstallerExes.Contains(name ?? "", StringComparer.OrdinalIgnoreCase);
         public static string registryName => TestMode.active ? "LanceTest-" + TestMode.tag : "Lance";
-        public static string displayName => TestMode.active ? "Lance (teste " + TestMode.tag + ")" : "Lance";
-        public static string pipeName => TestMode.active ? "lance-test-" + TestMode.tag : "lance-core";
+        public static string displayName => TestMode.active ? "Lance (test " + TestMode.tag + ")" : "Lance";
+        public static string pipeName => TestMode.active ? TestMode.pipe() : "lance-core";
         public static string mutexName => TestMode.active ? @"Local\LanceSetup-" + TestMode.tag : @"Local\LanceSetup";
         public static string startMenuDir => TestMode.active ? Path.Combine(TestMode.home, "Atalhos", "Menu Iniciar") : Environment.GetFolderPath(Environment.SpecialFolder.Programs);
         public static string desktopDir => TestMode.active ? Path.Combine(TestMode.home, "Atalhos", "Área de Trabalho") : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
@@ -112,8 +136,9 @@ namespace LanceSetup
     public static class SetupInfo
     {
         public static readonly CultureInfo ptBr = new CultureInfo("pt-BR");
+        public static readonly CultureInfo enUs = new CultureInfo("en-US");
         public static string selfPath => typeof(SetupInfo).Assembly.Location;
-        public static bool isUninstaller => string.Equals(Path.GetFileName(selfPath), Names.uninstallerExe, StringComparison.OrdinalIgnoreCase);
+        public static bool isUninstaller => Names.isUninstallerName(Path.GetFileName(selfPath));
         public static string version
         {
             get
@@ -125,9 +150,50 @@ namespace LanceSetup
 
         public static string size(long bytes)
         {
-            if (bytes >= 1L << 30) return (bytes / (double)(1L << 30)).ToString(bytes >= 10L << 30 ? "0" : "0.0", ptBr) + " GB";
-            if (bytes >= 1L << 20) return Math.Ceiling(bytes / (double)(1L << 20)).ToString("0", ptBr) + " MB";
-            return Math.Max(1, (long)Math.Ceiling(bytes / 1024.0)).ToString(ptBr) + " KB";
+            var c = T.culture;
+            if (bytes >= 1L << 30) return (bytes / (double)(1L << 30)).ToString(bytes >= 10L << 30 ? "0" : "0.0", c) + " GB";
+            if (bytes >= 1L << 20) return Math.Ceiling(bytes / (double)(1L << 20)).ToString("0", c) + " MB";
+            return Math.Max(1, (long)Math.Ceiling(bytes / 1024.0)).ToString(c) + " KB";
+        }
+
+        public static Version parse(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var parts = text.Trim().TrimStart('v', 'V').Split('.', '-', '+', ' ');
+            var numbers = new List<int>();
+            foreach (var p in parts.Take(3))
+            {
+                if (!int.TryParse(p, NumberStyles.None, CultureInfo.InvariantCulture, out var n)) break;
+                numbers.Add(n);
+            }
+            if (numbers.Count == 0) return null;
+            while (numbers.Count < 3) numbers.Add(0);
+            return new Version(numbers[0], numbers[1], numbers[2]);
+        }
+
+        public static string installedVersion(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return null;
+            var registered = Registration.registeredLocation();
+            if (registered != null && Dirs.same(registered, dir))
+            {
+                var v = parse(Registration.registeredVersion());
+                if (v != null) return v.ToString(3);
+            }
+            try
+            {
+                var exe = Path.Combine(dir, Names.uiExe);
+                if (!File.Exists(exe)) exe = Path.Combine(dir, Names.coreExe);
+                if (!File.Exists(exe)) return null;
+                var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe);
+                var v = parse(info.FileVersion) ?? parse(info.ProductVersion);
+                return v?.ToString(3);
+            }
+            catch (Exception ex)
+            {
+                Log.write("não consegui ler a versão em " + dir + ": " + ex.Message);
+                return null;
+            }
         }
     }
 
@@ -135,16 +201,45 @@ namespace LanceSetup
     {
         public static string full(string path) => Path.GetFullPath(path.Trim().Trim('"')).TrimEnd('\\');
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+        static extern SafeFileHandle createFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFinalPathNameByHandleW")]
+        static extern uint getFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+
+        public static string resolved(string path)
+        {
+            var f = full(path);
+            try
+            {
+                using (var h = createFile(f, 0, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero))
+                {
+                    if (h.IsInvalid) return f;
+                    var sb = new StringBuilder(32768);
+                    var n = getFinalPathNameByHandle(h, sb, (uint)sb.Capacity, 0);
+                    if (n == 0 || n >= sb.Capacity) return f;
+                    var r = sb.ToString();
+                    if (r.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) r = @"\\" + r.Substring(8);
+                    else if (r.StartsWith(@"\\?\", StringComparison.Ordinal)) r = r.Substring(4);
+                    return r.TrimEnd('\\');
+                }
+            }
+            catch (Exception)
+            {
+                return f;
+            }
+        }
+
         public static bool isInside(string path, string dir)
         {
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(dir)) return false;
-            try { return Path.GetFullPath(path).StartsWith(full(dir) + "\\", StringComparison.OrdinalIgnoreCase); }
+            try { return resolved(path).StartsWith(resolved(dir) + "\\", StringComparison.OrdinalIgnoreCase); }
             catch (Exception) { return false; }
         }
 
         public static bool same(string a, string b)
         {
-            try { return string.Equals(full(a), full(b), StringComparison.OrdinalIgnoreCase); }
+            try { return string.Equals(resolved(a), resolved(b), StringComparison.OrdinalIgnoreCase); }
             catch (Exception) { return false; }
         }
 
@@ -174,8 +269,24 @@ namespace LanceSetup
 
         public static bool looksLikeLance(string dir)
         {
-            if (!Directory.Exists(dir)) return false;
-            return File.Exists(Path.Combine(dir, Names.coreExe)) || File.Exists(Path.Combine(dir, Names.uiExe)) || File.Exists(Path.Combine(dir, Names.uninstallerExe));
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+            return File.Exists(Path.Combine(dir, Names.coreExe)) || File.Exists(Path.Combine(dir, Names.uiExe)) || hasUninstaller(dir);
+        }
+
+        public static bool hasUninstaller(string dir) => Names.uninstallerExes.Any(n => File.Exists(Path.Combine(dir, n)));
+
+        public static bool hasPortableUninstall(string dir) => Names.portableUninstall.Concat(Names.legacyPortableUninstall).Any(n => File.Exists(Path.Combine(dir, n)));
+
+        public static string legacy(string root, string old, string fresh)
+        {
+            var o = Path.Combine(root, old);
+            return Directory.Exists(o) ? o : Path.Combine(root, fresh);
+        }
+
+        public static string tryFull(string path)
+        {
+            try { return string.IsNullOrWhiteSpace(path) ? null : full(path); }
+            catch (Exception) { return null; }
         }
 
         public static bool isEmpty(string dir) => !Directory.Exists(dir) || !Directory.EnumerateFileSystemEntries(dir).Any();

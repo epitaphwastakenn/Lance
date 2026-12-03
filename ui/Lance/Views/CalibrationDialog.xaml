@@ -5,10 +5,8 @@
     <Border Style="{StaticResource dialogCard}" Width="540">
         <StackPanel>
             <StackPanel Margin="28,24,28,0">
-                <TextBlock Text="Calibrar palavra de ativação" Style="{StaticResource textSubtitle}" />
-                <TextBlock Style="{StaticResource textCaption}" Margin="0,6,0,0">
-                    O Lance vai ouvir você dizer a palavra três vezes e anotar como o modelo de voz entende. Fale no volume e no tom de sempre, com o fone que você usa para jogar.
-                </TextBlock>
+                <TextBlock Text="{DynamicResource calibrate.title}" Style="{StaticResource textSubtitle}" />
+                <TextBlock Style="{StaticResource textCaption}" Margin="0,6,0,0" Text="{DynamicResource calibrate.intro}" />
             </StackPanel>
 
             <Border Margin="28,20,28,0" Background="{StaticResource cardInsetBrush}" BorderBrush="{StaticResource cardStrokeBrush}" BorderThickness="1" CornerRadius="8" Padding="20,18">
@@ -52,7 +50,7 @@
                     </ItemsControl>
                     <TextBlock Text="{Binding instruction}" Style="{StaticResource textSecondary}" HorizontalAlignment="Center" TextAlignment="Center" Margin="0,8,0,0" Visibility="{Binding isListening, Converter={StaticResource boolToVisibility}}" />
                     <StackPanel HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}">
-                        <TextBlock Text="O modelo vai reconhecer a palavra quando ouvir" Style="{StaticResource textCaption}" HorizontalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource calibrate.willRecognize}" Style="{StaticResource textCaption}" HorizontalAlignment="Center" />
                         <ItemsControl ItemsSource="{Binding aliases}" Focusable="False" HorizontalAlignment="Center" Margin="0,8,0,0">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
@@ -77,20 +75,20 @@
 
             <Border Style="{StaticResource dialogFooter}" Margin="0,24,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Cancelar" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" />
+                    <Button Content="{DynamicResource common.cancel}" Command="{Binding closeCommand}" Style="{StaticResource plainButton}" MinWidth="110" Margin="0,0,8,0" />
                     <Button Command="{Binding startCommand}" Style="{StaticResource accentButton}" MinWidth="130" Visibility="{Binding isDone, Converter={StaticResource inverseBoolToVisibility}}">
                         <StackPanel Orientation="Horizontal">
                             <ui:SymbolIcon Symbol="Mic24" FontSize="16" Margin="0,0,8,0" />
                             <TextBlock>
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="Começar" />
+                                        <Setter Property="Text" Value="{DynamicResource calibrate.start}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding isFailed}" Value="True">
-                                                <Setter Property="Text" Value="Tentar de novo" />
+                                                <Setter Property="Text" Value="{DynamicResource calibrate.again}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding isListening}" Value="True">
-                                                <Setter Property="Text" Value="Ouvindo" />
+                                                <Setter Property="Text" Value="{DynamicResource calibrate.listening}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -98,7 +96,7 @@
                             </TextBlock>
                         </StackPanel>
                     </Button>
-                    <Button Content="Salvar palavra" Command="{Binding saveCommand}" Style="{StaticResource accentButton}" MinWidth="130" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}" />
+                    <Button Content="{DynamicResource calibrate.save}" Command="{Binding saveCommand}" Style="{StaticResource accentButton}" MinWidth="130" Visibility="{Binding isDone, Converter={StaticResource boolToVisibility}}" />
                 </StackPanel>
             </Border>
         </StackPanel>

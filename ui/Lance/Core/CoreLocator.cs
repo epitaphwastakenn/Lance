@@ -64,11 +64,15 @@ public static class CoreLocator
 
     public static string instanceMutexFor(string? pipe)
     {
-        var raw = string.IsNullOrEmpty(pipe) ? defaultPipePath : pipe;
+        var raw = @"\\.\pipe\" + Models.Ipc.resolvePipeName(pipe);
         if (string.Equals(raw, defaultPipePath, StringComparison.OrdinalIgnoreCase)) return mutexBase;
-        var last = raw[(raw.LastIndexOf('\\') + 1)..];
-        var tag = new string(last.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_' ? c : '_').ToArray());
-        return mutexBase + "-" + tag;
+        return mutexBase + "-" + pipeTag(raw);
+    }
+
+    public static string pipeTag(string pipe)
+    {
+        var last = pipe[(pipe.LastIndexOf('\\') + 1)..];
+        return new string(last.Select(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_' ? c : '_').ToArray());
     }
 
     public static string instanceMutex => instanceMutexFor(Environment.GetEnvironmentVariable("LANCE_PIPE"));
@@ -94,8 +98,42 @@ public static class CoreLocator
         }
     }
 
+    public static string setupMutexName
+    {
+        get
+        {
+            var raw = Environment.GetEnvironmentVariable("LANCE_SETUP_TEST")?.Trim() ?? "";
+            var tag = new string(raw.Where(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_').ToArray());
+            if (tag.Length > 32) tag = tag[..32];
+            return tag.Length > 0 ? @"Local\LanceSetup-" + tag : @"Local\LanceSetup";
+        }
+    }
+
+    public static bool setupRunning()
+    {
+        try
+        {
+            if (!Mutex.TryOpenExisting(setupMutexName, out var m)) return false;
+            m.Dispose();
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     public static bool tryLaunch()
     {
+        if (setupRunning())
+        {
+            Log.write("core: o instalador do Lance está aberto; lance-core não foi iniciado");
+            return false;
+        }
         var path = find();
         if (path is null)
         {

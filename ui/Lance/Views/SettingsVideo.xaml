@@ -11,12 +11,12 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <ui:SymbolIcon Symbol="Info24" FontSize="16" Foreground="{StaticResource text2Brush}" Margin="0,1,10,0" VerticalAlignment="Top" />
-                <TextBlock Grid.Column="1" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" TextWrapping="Wrap">Qualquer captura de tela obriga o Windows a compor a imagem do jogo, o que reduz o FPS em jogos sem limite de quadros (cerca de 15 a 20 % nos nossos testes). O método Automático foi o de menor impacto que medimos, e capturar a 30 fps custa menos.</TextBlock>
+                <TextBlock Grid.Column="1" Style="{StaticResource textCaption}" Foreground="{StaticResource text2Brush}" TextWrapping="Wrap" Text="{DynamicResource video.impact}" />
             </Grid>
         </Border>
 
-        <TextBlock Text="Captura" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Monitor" description="A tela que o Lance captura. Jogos em tela cheia nesse monitor entram no clipe." icon="Desktop24">
+        <TextBlock Text="{DynamicResource video.capture}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource video.monitor}" description="{DynamicResource video.monitor.desc}" icon="Desktop24">
             <ComboBox ItemsSource="{Binding monitorOptions}" SelectedItem="{Binding selectedMonitor}" MinWidth="280">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
@@ -28,30 +28,30 @@
                 </ComboBox.ItemTemplate>
             </ComboBox>
         </lc:SettingCard>
-        <lc:SettingCard header="Quadros por segundo" description="{Binding fpsHint}" icon="TopSpeed24">
+        <lc:SettingCard header="{DynamicResource video.fps}" description="{Binding fpsHint}" icon="TopSpeed24">
             <ContentControl Content="{Binding fps}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
         </lc:SettingCard>
-        <lc:SettingCard header="Resolução do clipe" description="Nativa mantém a resolução do monitor. Reduzir economiza espaço e deixa o envio mais rápido." icon="ScaleFit24">
+        <lc:SettingCard header="{DynamicResource video.resolution}" description="{DynamicResource video.resolution.desc}" icon="ScaleFit24">
             <ContentControl Content="{Binding resolution}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
         </lc:SettingCard>
-        <lc:SettingCard header="Capturar o cursor do mouse" description="{Binding cursorHint}" icon="CursorHover24">
+        <lc:SettingCard header="{DynamicResource video.cursor}" description="{Binding cursorHint}" icon="CursorHover24">
             <ui:ToggleSwitch IsChecked="{Binding captureCursor}" />
         </lc:SettingCard>
-        <lc:SettingCard header="Método de captura" icon="Layer24">
+        <lc:SettingCard header="{DynamicResource video.method}" icon="Layer24">
             <lc:SettingCard.footer>
                 <ContentControl Content="{Binding captureMethod}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
             </lc:SettingCard.footer>
         </lc:SettingCard>
 
-        <TextBlock Text="Codificação" Style="{StaticResource textSection}" />
-        <lc:SettingCard header="Codec" description="A codificação roda no encoder dedicado da placa de vídeo e quase não pesa no jogo." icon="Filmstrip24">
+        <TextBlock Text="{DynamicResource video.encoding}" Style="{StaticResource textSection}" />
+        <lc:SettingCard header="{DynamicResource video.codec}" description="{DynamicResource video.codec.desc}" icon="Filmstrip24">
             <lc:SettingCard.footer>
                 <ContentControl Content="{Binding codec}" ContentTemplate="{StaticResource cardChoices}" Focusable="False" />
             </lc:SettingCard.footer>
         </lc:SettingCard>
-        <lc:SettingCard header="Qualidade" description="{Binding estimate}" icon="Sparkle24">
+        <lc:SettingCard header="{DynamicResource video.quality}" description="{Binding estimate}" icon="Sparkle24">
             <StackPanel Orientation="Horizontal">
-                <ui:NumberBox Value="{Binding customMbps}" Minimum="5" Maximum="200" SmallChange="5" LargeChange="10" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="Mbps" />
+                <ui:NumberBox Value="{Binding customMbps}" Minimum="5" Maximum="200" SmallChange="5" LargeChange="10" MaxDecimalPlaces="0" Width="120" Margin="0,0,12,0" Visibility="{Binding isCustom, Converter={StaticResource boolToVisibility}}" SpinButtonPlacementMode="Inline" ToolTip="{DynamicResource video.mbps}" />
                 <ContentControl Content="{Binding quality}" ContentTemplate="{StaticResource segmentedChoices}" Focusable="False" />
             </StackPanel>
         </lc:SettingCard>

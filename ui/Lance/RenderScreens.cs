@@ -1,10 +1,13 @@
 using System.Diagnostics;
 using System.IO;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Lance.Core;
+using Lance.Models;
 using Lance.Services;
 using Lance.ViewModels;
 
@@ -32,6 +35,7 @@ public static class RenderScreens
             await until(() => shell.clips.countAll > 0, 10);
             await thumbnails(shell);
             await settle(900);
+            await titleBarShots(window, dir);
             await shot(window, dir, "01-inicio");
 
             shell.home.clipCommand.Execute("120");
@@ -85,7 +89,7 @@ public static class RenderScreens
             shell.navigate(shell.settings);
             await until(() => shell.settings.hasConfig, 10);
             await settle(900);
-            var sections = new[] { (SettingsSection.Video, "20-config-video"), (SettingsSection.Buffer, "21-config-buffer"), (SettingsSection.Audio, "22-config-audio"), (SettingsSection.Hotkeys, "23-config-atalhos"), (SettingsSection.Voice, "24-config-voz"), (SettingsSection.General, "25-config-geral") };
+            var sections = new[] { (SettingsSection.Video, "20-config-video"), (SettingsSection.Buffer, "21-config-buffer"), (SettingsSection.Audio, "22-config-audio"), (SettingsSection.Hotkeys, "23-config-atalhos"), (SettingsSection.Voice, "24-config-voz"), (SettingsSection.Appearance, "33-config-aparencia"), (SettingsSection.General, "25-config-geral") };
             foreach (var (section, name) in sections)
             {
                 shell.settings.sections.First(s => (SettingsSection)s.value == section).isChecked = true;
@@ -130,6 +134,7 @@ public static class RenderScreens
                 picker.close(false);
             }
             await settle(300);
+            await shellShots(shell, window, dir);
             Log.write($"render: concluído em {watch.Elapsed.TotalSeconds:0.0} s");
         }
         catch (Exception ex)
@@ -142,6 +147,134 @@ public static class RenderScreens
             shell.editor.unload();
             app.Shutdown(code);
         }
+    }
+
+    public static async Task runUpdates(App app, ShellViewModel shell, MainWindow window, string dir)
+    {
+        var code = 0;
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var root = window.rootElement;
+            root.Width = width;
+            root.Height = height;
+            window.SizeToContent = SizeToContent.WidthAndHeight;
+            window.Show();
+            shell.start();
+            await until(() => shell.config is not null && shell.status is not null, 10);
+            await settle(900);
+            await updateShots(shell, window, dir);
+            Log.write("render: atualizações concluídas");
+        }
+        catch (Exception ex)
+        {
+            Log.write("render falhou: " + ex);
+            code = 1;
+        }
+        finally
+        {
+            app.Shutdown(code);
+        }
+    }
+
+    static readonly Rect sidebar = new(0, 0, 240, height);
+
+    internal static async Task updateShots(ShellViewModel shell, MainWindow window, string dir)
+    {
+        if (shell.core is not MockCore mock) return;
+        mock.exitOnInstall = false;
+        shell.attachUpdates(shell.updater);
+        foreach (var t in shell.toasts.ToList()) t.dismiss?.Execute(null);
+        shell.navigate(shell.home);
+        var states = new (string name, UpdateInfo info)[]
+        {
+            ("40-atualizacao-pronta", MockCore.sampleUpdate(UpdateState.Ready)),
+            ("41-atualizacao-baixando", MockCore.sampleUpdate(UpdateState.Downloading)),
+            ("42-atualizacao-disponivel", MockCore.sampleUpdate(UpdateState.Available)),
+            ("43-atualizacao-bloqueada", withBlocker(MockCore.sampleUpdate(UpdateState.Ready), "recording")),
+            ("44-atualizacao-falhou", withError(MockCore.sampleUpdate(UpdateState.Failed), "installFailed")),
+            ("45-atualizacao-instalando", MockCore.sampleUpdate(UpdateState.Installing))
+        };
+        foreach (var (name, info) in states)
+        {
+            mock.setUpdate(info);
+            await settle(500);
+            await shot(window, dir, name);
+            await shotRegion(window, dir, name + "-zoom", sidebar, 1.5);
+        }
+        shell.closingForUpdate = false;
+
+        mock.setUpdate(MockCore.sampleUpdate(UpdateState.Ready));
+        await settle(400);
+        shell.updater.laterCommand.Execute(null);
+        await settle(400);
+        await shotRegion(window, dir, "46-atualizacao-depois-zoom", sidebar, 1.5);
+
+        shell.openWhatsNew();
+        await settle(800);
+        await shot(window, dir, "47-novidades-atualizacao");
+        shell.dialog?.close(false);
+        await settle(300);
+
+        shell.navigate(shell.settings);
+        await until(() => shell.settings.hasConfig, 10);
+        shell.settings.sections.First(s => (SettingsSection)s.value == SettingsSection.General).isChecked = true;
+        await settle(600);
+        var now = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+        var settingsStates = new (string name, UpdateInfo info)[]
+        {
+            ("50-config-atualizado", new UpdateInfo { state = UpdateState.Idle, current = AppInfo.version, mode = "installed", lastCheck = now, justUpdatedFrom = "0.9.0" }),
+            ("51-config-procurando", new UpdateInfo { state = UpdateState.Checking, current = AppInfo.version, mode = "installed", lastCheck = now }),
+            ("52-config-disponivel", MockCore.sampleUpdate(UpdateState.Available)),
+            ("53-config-baixando", MockCore.sampleUpdate(UpdateState.Downloading)),
+            ("54-config-pronta", MockCore.sampleUpdate(UpdateState.Ready)),
+            ("55-config-bloqueada", withBlocker(MockCore.sampleUpdate(UpdateState.Ready), "saving")),
+            ("56-config-falhou", withError(MockCore.sampleUpdate(UpdateState.Failed), "checksum")),
+            ("57-config-sem-rede", new UpdateInfo { state = UpdateState.Idle, current = AppInfo.version, mode = "installed", lastCheck = now, errorCode = "network", error = "timeout" }),
+            ("58-config-desligado", new UpdateInfo { state = UpdateState.Disabled, current = AppInfo.version, mode = "installed", lastCheck = now }),
+            ("59-config-dev", new UpdateInfo { state = UpdateState.Available, current = AppInfo.version, latest = "1.1.0", mode = "dev", lastCheck = now })
+        };
+        foreach (var (name, info) in settingsStates)
+        {
+            var off = info.state == UpdateState.Disabled;
+            if (shell.settings.general is { } g && g.checkUpdates == off)
+            {
+                g.checkUpdates = !off;
+                await shell.settings.flush();
+            }
+            mock.setUpdate(info);
+            await settle(400);
+            bringIntoView(window, "updateCard");
+            await settle(400);
+            await shot(window, dir, name);
+        }
+        shell.closingForUpdate = false;
+        mock.setUpdate(new UpdateInfo { current = AppInfo.version, mode = "installed" });
+        await settle(300);
+    }
+
+    static UpdateInfo withBlocker(UpdateInfo info, string blocker)
+    {
+        info.blockedBy = blocker;
+        return info;
+    }
+
+    static UpdateInfo withError(UpdateInfo info, string code)
+    {
+        info.errorCode = code;
+        info.error = code;
+        return info;
+    }
+
+    internal static void bringIntoView(DependencyObject root, string name)
+    {
+        if (root is FrameworkElement f && f.Name == name)
+        {
+            f.BringIntoView(new Rect(0, 0, f.ActualWidth, f.ActualHeight + 140));
+            return;
+        }
+        var n = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < n; i++) bringIntoView(VisualTreeHelper.GetChild(root, i), name);
     }
 
     static async Task editor(ShellViewModel shell, MainWindow window, string dir, string clip)
@@ -189,6 +322,93 @@ public static class RenderScreens
         }
     }
 
+    static async Task titleBarShots(MainWindow window, string dir)
+    {
+        foreach (var scale in new[] { 1.0, 1.25, 1.5 })
+        {
+            await shotRegion(window, dir, $"00-barra-titulo-{scale * 100:0}", new Rect(width - 260, 0, 260, 64), scale);
+        }
+        var bar = window.titleBar;
+        if (bar.Template?.FindName("PART_CloseButton", bar) is FrameworkElement close)
+        {
+            var type = close.GetType();
+            var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            type.GetMethod("Hover", flags, Type.EmptyTypes)?.Invoke(close, null);
+            await settle(200);
+            await shotRegion(window, dir, "00-barra-titulo-fechar-hover", new Rect(width - 260, 0, 260, 64), 1.5);
+            type.GetMethod("RemoveHover", flags, Type.EmptyTypes)?.Invoke(close, null);
+            await settle(100);
+        }
+    }
+
+    static async Task shellShots(ShellViewModel shell, MainWindow window, string dir)
+    {
+        shell.navigate(shell.settings);
+        shell.settings.sections.First(s => (SettingsSection)s.value == SettingsSection.Appearance).isChecked = true;
+        await settle(400);
+        foreach (var (kind, name) in new[] { (BackdropKind.None, "33-config-aparencia-solido"), (BackdropKind.Mica, "33-config-aparencia-mica"), (BackdropKind.Acrylic, "33-config-aparencia-acrilico") })
+        {
+            shell.settings.prefs.backdrop.items.First(c => Equals(c.value, Backdrop.name(kind))).isChecked = true;
+            window.applyBackdrop(kind);
+            await settle(500);
+            await shot(window, dir, name);
+        }
+        window.applyBackdrop(BackdropKind.None);
+        shell.settings.prefs.backdrop.items.First(c => Equals(c.value, "mica")).isChecked = true;
+
+        shell.navigate(shell.home);
+        await settle(400);
+        foreach (var t in shell.toasts.ToList()) t.dismiss?.Execute(null);
+        var fake = new FakeUpdates { available = new AvailableUpdate { version = "9.9.9", date = new DateOnly(2026, 12, 20), notes = "## [9.9.9] - 2026-12-20\n- Clips can be trimmed straight from the Home page.\n- Voice commands react faster after the wake word.\n- Fixed the buffer bar jumping when the game changes resolution.\n\n### pt-BR\n- Dá para cortar clipes direto da página Início.\n- Os comandos de voz respondem mais rápido depois da palavra de ativação.\n- A barra do buffer não pula mais quando o jogo muda de resolução.\n" } };
+        shell.attachUpdates(fake);
+        await settle(600);
+        await shot(window, dir, "36-inicio-atualizacao");
+
+        shell.openWhatsNew();
+        await settle(800);
+        await shot(window, dir, "31-novidades");
+        scrollToEnd(window, "whatsNewScroller");
+        await settle(500);
+        await shot(window, dir, "32-novidades-fim");
+        shell.dialog?.close(false);
+        fake.available = null;
+        fake.raise();
+        await settle(400);
+
+        _ = shell.showClosePrompt(new CloseDialogVm(false));
+        await settle(600);
+        await shot(window, dir, "34-fechar");
+        shell.closePrompt?.close(false);
+        await settle(300);
+        _ = shell.showClosePrompt(new CloseDialogVm(true));
+        await settle(600);
+        await shot(window, dir, "35-fechar-gravando");
+        shell.closePrompt?.close(false);
+        await settle(300);
+        await updateShots(shell, window, dir);
+    }
+
+    internal static async Task shotRegion(MainWindow window, string dir, string name, Rect region, double scale)
+    {
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var root = window.rootElement;
+        root.UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)Math.Round(width * scale), (int)Math.Round(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            dc.DrawRectangle((Brush)window.FindResource("micaFallbackBrush"), null, new Rect(0, 0, width, height));
+            dc.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, width, height));
+        }
+        bmp.Render(visual);
+        var crop = new CroppedBitmap(bmp, new Int32Rect((int)Math.Round(region.X * scale), (int)Math.Round(region.Y * scale), (int)Math.Round(region.Width * scale), (int)Math.Round(region.Height * scale)));
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(crop));
+        var file = Path.Combine(dir, name + ".png");
+        await using (var fs = File.Create(file)) encoder.Save(fs);
+        Log.write("render: " + file);
+    }
+
     internal static async Task thumbnails(ShellViewModel shell)
     {
         var tasks = shell.clips.items.Concat(shell.clips.recent).Distinct().Select(c => c.ensureThumbnail()).ToList();
@@ -213,15 +433,15 @@ public static class RenderScreens
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
     }
 
-    internal static void scrollToEnd(DependencyObject root)
+    internal static void scrollToEnd(DependencyObject root, string name = "scroller")
     {
-        if (root is ScrollViewer { Name: "scroller" } s)
+        if (root is ScrollViewer s && s.Name == name)
         {
             s.ScrollToEnd();
             return;
         }
         var n = VisualTreeHelper.GetChildrenCount(root);
-        for (var i = 0; i < n; i++) scrollToEnd(VisualTreeHelper.GetChild(root, i));
+        for (var i = 0; i < n; i++) scrollToEnd(VisualTreeHelper.GetChild(root, i), name);
     }
 
     internal static async Task shot(MainWindow window, string dir, string name)

@@ -94,7 +94,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "lance-audio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "lance-ipc",
@@ -107,7 +107,7 @@ dependencies = [
 
 [[package]]
 name = "lance-bench"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "log",
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "lance-capture"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "lance-ipc",
@@ -130,7 +130,7 @@ dependencies = [
 
 [[package]]
 name = "lance-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -149,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "lance-ipc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -157,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "lance-mkv"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "log",
@@ -167,7 +167,7 @@ dependencies = [
 
 [[package]]
 name = "lance-nvenc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "lance-ipc",
@@ -178,7 +178,7 @@ dependencies = [
 
 [[package]]
 name = "lance-voice"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "crossbeam-channel",

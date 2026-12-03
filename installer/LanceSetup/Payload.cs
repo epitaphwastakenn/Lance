@@ -40,7 +40,7 @@ namespace LanceSetup
                 var hash = new byte[32];
                 Array.Copy(trailer, 12, hash, 0, 32);
                 var zipOffset = fs.Length - trailerSize - metaLength - zipLength;
-                if (zipLength <= 0 || metaLength < 0 || metaLength > 65536 || zipOffset <= 0) throw new SetupError("O instalador está corrompido (cabeçalho do pacote inválido). Baixe o Lance-Setup.exe de novo.");
+                if (zipLength <= 0 || metaLength < 0 || metaLength > 65536 || zipOffset <= 0) throw new SetupError(new Msg("setup.payload.badHeader"));
                 var metaBytes = new byte[metaLength];
                 fs.Seek(zipOffset + zipLength, SeekOrigin.Begin);
                 readExactly(fs, metaBytes, metaLength);
@@ -97,13 +97,13 @@ namespace LanceSetup
                 while (left > 0)
                 {
                     var n = file.Read(buffer, 0, (int)Math.Min(buffer.Length, left));
-                    if (n <= 0) throw new SetupError("O instalador está incompleto. Baixe o Lance-Setup.exe de novo.");
+                    if (n <= 0) throw new SetupError(new Msg("setup.payload.short"));
                     sha.TransformBlock(buffer, 0, n, null, 0);
                     left -= n;
                     progress((zipLength - left) / (double)zipLength);
                 }
                 sha.TransformFinalBlock(buffer, 0, 0);
-                if (!sha.Hash.SequenceEqual(hash)) throw new SetupError("O instalador está corrompido (a verificação SHA-256 falhou). Baixe o Lance-Setup.exe de novo.");
+                if (!sha.Hash.SequenceEqual(hash)) throw new SetupError(new Msg("setup.payload.hash"));
             }
             verified = true;
             Log.write("pacote verificado (SHA-256 " + BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant() + ", " + zipLength + " bytes)");
@@ -123,7 +123,7 @@ namespace LanceSetup
                 {
                     var relative = entry.FullName.Replace('/', '\\');
                     var dest = Path.GetFullPath(Path.Combine(root, relative));
-                    if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new SetupError("O pacote tem um caminho inválido: " + entry.FullName);
+                    if (!dest.StartsWith(root, StringComparison.OrdinalIgnoreCase)) throw new SetupError(new Msg("setup.payload.badPath", entry.FullName));
                     var first = relative.Split('\\')[0];
                     if (first.Length > 0 && !top.Contains(first, StringComparer.OrdinalIgnoreCase)) top.Add(first);
                     if (relative.EndsWith("\\"))
@@ -144,7 +144,7 @@ namespace LanceSetup
                             progress(done / (double)total, relative);
                         }
                     }
-                    if (new FileInfo(dest).Length != entry.Length) throw new SetupError("Um arquivo saiu com tamanho errado do pacote: " + relative);
+                    if (new FileInfo(dest).Length != entry.Length) throw new SetupError(new Msg("setup.payload.badSize", relative));
                     File.SetLastWriteTime(dest, entry.LastWriteTime.LocalDateTime);
                 }
             }

@@ -21,6 +21,12 @@ public sealed class BufferStrip : FrameworkElement
     static readonly int[] marks = [30, 120, 300];
     const double barHeight = 10;
 
+    public BufferStrip()
+    {
+        Loaded += (_, _) => { Loc.changed -= InvalidateVisual; Loc.changed += InvalidateVisual; };
+        Unloaded += (_, _) => Loc.changed -= InvalidateVisual;
+    }
+
     public double buffered { get => (double)GetValue(bufferedProperty); set => SetValue(bufferedProperty, value); }
     public double target { get => (double)GetValue(targetProperty); set => SetValue(targetProperty, value); }
     public bool active { get => (bool)GetValue(activeProperty); set => SetValue(activeProperty, value); }
@@ -54,8 +60,8 @@ public sealed class BufferStrip : FrameworkElement
             dc.DrawRoundedRectangle(fill, null, new Rect(x0, 0, w - x0, barHeight), barHeight / 2, barHeight / 2);
             dc.DrawEllipse(accent, null, new Point(w - barHeight / 2, barHeight / 2), barHeight / 2 + 2, barHeight / 2 + 2);
         }
-        var start = new FormattedText(Format.minus + Format.clock(target), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, 11, label, dpi);
-        var now = new FormattedText("agora", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, 11, labelStrong, dpi);
+        var start = new FormattedText(Format.minus + Format.clock(target), Loc.culture, FlowDirection.LeftToRight, face, 11, label, dpi);
+        var now = new FormattedText(Loc.t("strip.now"), Loc.culture, FlowDirection.LeftToRight, face, 11, labelStrong, dpi);
         dc.DrawText(start, new Point(0, barHeight + 6));
         dc.DrawText(now, new Point(w - now.Width, barHeight + 6));
         var leftLimit = start.Width + 8;
@@ -65,7 +71,7 @@ public sealed class BufferStrip : FrameworkElement
             if (m >= target) continue;
             var x = Math.Round(w * (1 - m / target));
             dc.DrawRectangle(marker, null, new Rect(x - 1, 0, 2, barHeight));
-            var text = new FormattedText(Format.span(m), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, face, 11, label, dpi);
+            var text = new FormattedText(Format.span(m), Loc.culture, FlowDirection.LeftToRight, face, 11, label, dpi);
             var tx = x - text.Width / 2;
             if (tx < leftLimit || tx + text.Width > rightLimit) continue;
             dc.DrawText(text, new Point(tx, barHeight + 6));

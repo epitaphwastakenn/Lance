@@ -1,3 +1,4 @@
+use crate::i18n::Msg;
 use crate::util::{setThreadBelowNormal, wide};
 use anyhow::{Result, anyhow};
 use crossbeam_channel::{Receiver, Sender, bounded, unbounded};
@@ -92,10 +93,10 @@ fn keyName(vk: u32) -> String {
     }
 }
 
-pub fn parseHotkey(text: &str) -> Result<Hotkey, String> {
+pub fn parseHotkey(text: &str) -> Result<Hotkey, Msg> {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return Err("Atalho vazio".into());
+        return Err(Msg::new("hotkey.empty"));
     }
     let (modsPart, keyPart) = if trimmed == "+" {
         ("", "+")
@@ -114,21 +115,21 @@ pub fn parseHotkey(text: &str) -> Result<Hotkey, String> {
             "shift" => modShift,
             "alt" | "menu" => modAlt,
             "win" | "windows" | "super" | "meta" | "lwin" | "rwin" => modWin,
-            _ => return Err(format!("Modificador desconhecido \"{token}\" em \"{text}\"")),
+            _ => return Err(Msg::new("hotkey.unknownModifier").arg(token).arg(text)),
         };
         if modifiers & bit != 0 {
-            return Err(format!("Modificador repetido em \"{text}\""));
+            return Err(Msg::new("hotkey.repeatedModifier").arg(text));
         }
         modifiers |= bit;
     }
     let key = keyPart.trim();
     if key.is_empty() {
-        return Err(format!("Atalho sem tecla em \"{text}\""));
+        return Err(Msg::new("hotkey.noKey").arg(text));
     }
     if matches!(key.to_ascii_lowercase().as_str(), "ctrl" | "control" | "shift" | "alt" | "win" | "windows") {
-        return Err(format!("Atalho sem tecla em \"{text}\""));
+        return Err(Msg::new("hotkey.noKey").arg(text));
     }
-    let vk = parseKey(key).ok_or_else(|| format!("Tecla desconhecida \"{key}\" em \"{text}\""))?;
+    let vk = parseKey(key).ok_or_else(|| Msg::new("hotkey.unknownKey").arg(key).arg(text))?;
     Ok(Hotkey { modifiers, vk })
 }
 
@@ -150,14 +151,14 @@ pub fn formatHotkey(hotkey: Hotkey) -> String {
     parts.join("+")
 }
 
-pub fn normalizeKeys(text: &str) -> Result<String, String> {
+pub fn normalizeKeys(text: &str) -> Result<String, Msg> {
     parseHotkey(text).map(formatHotkey)
 }
 
 pub type HotkeySink = Box<dyn Fn(&HotkeyBinding) + Send + Sync>;
 
 enum Command {
-    Set(Vec<HotkeyBinding>, Sender<Vec<String>>),
+    Set(Vec<HotkeyBinding>, Sender<Vec<Msg>>),
     Stop,
 }
 
@@ -170,27 +171,27 @@ pub struct HotkeyManager {
 }
 
 impl HotkeyManager {
-    pub fn start(bindings: &[HotkeyBinding], onHotkey: HotkeySink) -> Result<(Self, Vec<String>)> {
+    pub fn start(bindings: &[HotkeyBinding], onHotkey: HotkeySink) -> Result<(Self, Vec<Msg>)> {
         let (commands, receiver) = unbounded::<Command>();
         let (ready, readyRx) = bounded::<Result<isize, String>>(1);
         let thread = std::thread::Builder::new().name("lance-hotkeys".into()).spawn(move || hotkeyThread(receiver, ready, onHotkey))?;
         let hwnd = match readyRx.recv_timeout(Duration::from_secs(5)) {
             Ok(Ok(h)) => h,
             Ok(Err(e)) => return Err(anyhow!(e)),
-            Err(_) => return Err(anyhow!("thread de atalhos não respondeu")),
+            Err(_) => return Err(anyhow!("hotkey thread did not respond")),
         };
         let manager = Self { hwnd, commands, thread: Some(thread) };
         let warnings = manager.setBindings(bindings);
         Ok((manager, warnings))
     }
 
-    pub fn setBindings(&self, bindings: &[HotkeyBinding]) -> Vec<String> {
+    pub fn setBindings(&self, bindings: &[HotkeyBinding]) -> Vec<Msg> {
         let (reply, replyRx) = bounded(1);
         if self.commands.send(Command::Set(bindings.to_vec(), reply)).is_err() {
-            return vec!["Thread de atalhos parada".into()];
+            return vec![Msg::new("hotkey.threadStopped")];
         }
         self.wake();
-        replyRx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| vec!["Thread de atalhos não respondeu".into()])
+        replyRx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|_| vec![Msg::new("hotkey.threadNotResponding")])
     }
 
     fn wake(&self) {
@@ -226,7 +227,7 @@ fn hotkeyThread(commands: Receiver<Command>, ready: Sender<Result<isize, String>
     let hwnd = match hwnd {
         Ok(h) => h,
         Err(e) => {
-            let _ = ready.send(Err(format!("CreateWindowExW falhou: {e}")));
+            let _ = ready.send(Err(format!("CreateWindowExW failed: {e}")));
             return;
         }
     };
@@ -282,7 +283,7 @@ fn unregisterAll(hwnd: HWND, count: usize) {
     }
 }
 
-fn registerAll(hwnd: HWND, bindings: &[HotkeyBinding]) -> (Vec<HotkeyBinding>, Vec<String>) {
+fn registerAll(hwnd: HWND, bindings: &[HotkeyBinding]) -> (Vec<HotkeyBinding>, Vec<Msg>) {
     let mut registered: Vec<HotkeyBinding> = Vec::with_capacity(bindings.len());
     let mut used: Vec<Hotkey> = Vec::with_capacity(bindings.len());
     let mut warnings = Vec::new();
@@ -295,7 +296,7 @@ fn registerAll(hwnd: HWND, bindings: &[HotkeyBinding]) -> (Vec<HotkeyBinding>, V
             }
         };
         if used.contains(&hk) {
-            warnings.push(format!("Atalho {} repetido; só o primeiro vale", formatHotkey(hk)));
+            warnings.push(Msg::new("hotkey.duplicate").arg(formatHotkey(hk)));
             continue;
         }
         let id = registered.len() as i32;
@@ -306,9 +307,9 @@ fn registerAll(hwnd: HWND, bindings: &[HotkeyBinding]) -> (Vec<HotkeyBinding>, V
                 registered.push(b.clone());
             }
             Err(e) if e.code() == ERROR_HOTKEY_ALREADY_REGISTERED.to_hresult() => {
-                warnings.push(format!("O atalho {} já está em uso por outro programa", formatHotkey(hk)));
+                warnings.push(Msg::new("hotkey.inUse").arg(formatHotkey(hk)));
             }
-            Err(e) => warnings.push(format!("Não foi possível registrar o atalho {}: {}", formatHotkey(hk), e.message())),
+            Err(e) => warnings.push(Msg::new("hotkey.registerFailed").arg(formatHotkey(hk)).arg(e.message())),
         }
     }
     for w in &warnings {
@@ -374,6 +375,11 @@ mod tests {
         assert!(parseHotkey("Alt+F25").is_err());
         assert!(parseHotkey("Alt+F0").is_err());
         assert!(parseHotkey("Alt+Banana").is_err());
+        assert_eq!(parseHotkey("").unwrap_err().code, "hotkey.empty");
+        assert_eq!(parseHotkey("Hyper+F1").unwrap_err(), Msg::new("hotkey.unknownModifier").arg("Hyper").arg("Hyper+F1"));
+        assert_eq!(parseHotkey("Ctrl+Ctrl+F1").unwrap_err().code, "hotkey.repeatedModifier");
+        assert_eq!(parseHotkey("Ctrl+Shift").unwrap_err().code, "hotkey.noKey");
+        assert_eq!(parseHotkey("Alt+Banana").unwrap_err(), Msg::new("hotkey.unknownKey").arg("Banana").arg("Alt+Banana"));
     }
 
     #[test]
@@ -403,7 +409,7 @@ mod tests {
         let sink2: HotkeySink = Box::new(|_| {});
         let (other, warnings2) = HotkeyManager::start(&bindings[..1], sink2).unwrap();
         assert_eq!(warnings2.len(), 1);
-        assert!(warnings2[0].contains("já está em uso"), "{warnings2:?}");
+        assert_eq!(warnings2[0], Msg::new("hotkey.inUse").arg("Ctrl+Shift+Alt+F23"), "{warnings2:?}");
         other.stop();
         let w3 = manager.setBindings(&[HotkeyBinding { id: "x".into(), keys: "Ctrl+Shift+Alt+F22".into(), action: lance_ipc::HotkeyAction::ToggleVoice }]);
         assert!(w3.is_empty(), "{w3:?}");

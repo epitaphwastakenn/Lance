@@ -5,23 +5,23 @@
              x:Name="page">
     <UserControl.Resources>
         <ContextMenu x:Key="clipMenu" x:Shared="False" DataContext="{Binding PlacementTarget.Tag, RelativeSource={RelativeSource Self}}">
-            <MenuItem Header="Abrir no editor" Command="{Binding openCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+            <MenuItem Header="{DynamicResource common.openInEditor}" Command="{Binding openCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Cut24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Mostrar na pasta" Command="{Binding showCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+            <MenuItem Header="{DynamicResource common.showInFolder}" Command="{Binding showCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="FolderOpen24" />
                 </MenuItem.Icon>
             </MenuItem>
-            <MenuItem Header="Renomear" Command="{Binding renameCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+            <MenuItem Header="{DynamicResource common.rename}" Command="{Binding renameCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Rename24" />
                 </MenuItem.Icon>
             </MenuItem>
             <Separator />
-            <MenuItem Header="Mover para a Lixeira" Command="{Binding deleteCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+            <MenuItem Header="{DynamicResource clips.menu.delete}" Command="{Binding deleteCommand}" CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
                     <ui:SymbolIcon Symbol="Delete24" />
                 </MenuItem.Icon>
@@ -42,15 +42,15 @@
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
-                <TextBlock Text="Clipes" Style="{StaticResource textTitle}" />
+                <TextBlock Text="{DynamicResource clips.title}" Style="{StaticResource textTitle}" />
                 <TextBlock Text="{Binding summary}" Style="{StaticResource textCaption}" Margin="1,2,0,0" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <ui:TextBox Text="{Binding search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Buscar por nome" Width="260" Icon="{ui:SymbolIcon Search24}" ClearButtonEnabled="True" />
+                <ui:TextBox Text="{Binding search, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{DynamicResource clips.search}" Width="260" Icon="{ui:SymbolIcon Search24}" ClearButtonEnabled="True" />
                 <Button Command="{Binding openFolderCommand}" Style="{StaticResource plainButton}" Margin="8,0,0,0" Height="34">
                     <StackPanel Orientation="Horizontal">
                         <ui:SymbolIcon Symbol="FolderOpen24" FontSize="16" Margin="0,0,8,0" />
-                        <TextBlock Text="Abrir pasta" />
+                        <TextBlock Text="{DynamicResource clips.openFolder}" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -59,13 +59,13 @@
         <Border Grid.Row="1" Style="{StaticResource segmentHost}" Margin="0,20,0,12">
             <StackPanel Orientation="Horizontal">
                 <RadioButton Style="{StaticResource segment}" GroupName="clipFilter" IsChecked="{Binding filterAll}">
-                    <TextBlock><Run Text="Todos" /><Run Text="  " /><Run Text="{Binding countAll, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
+                    <TextBlock><Run Text="{DynamicResource clips.filter.all}" /><Run Text="  " /><Run Text="{Binding countAll, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
                 </RadioButton>
                 <RadioButton Style="{StaticResource segment}" GroupName="clipFilter" IsChecked="{Binding filterClips}">
-                    <TextBlock><Run Text="Clipes" /><Run Text="  " /><Run Text="{Binding countClips, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
+                    <TextBlock><Run Text="{DynamicResource clips.filter.clips}" /><Run Text="  " /><Run Text="{Binding countClips, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
                 </RadioButton>
                 <RadioButton Style="{StaticResource segment}" GroupName="clipFilter" IsChecked="{Binding filterRecordings}">
-                    <TextBlock><Run Text="Gravações" /><Run Text="  " /><Run Text="{Binding countRecordings, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
+                    <TextBlock><Run Text="{DynamicResource clips.filter.recordings}" /><Run Text="  " /><Run Text="{Binding countRecordings, Mode=OneWay}" Foreground="{StaticResource text3Brush}" /></TextBlock>
                 </RadioButton>
             </StackPanel>
         </Border>
@@ -89,7 +89,7 @@
                                 </Grid>
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource iconButton}" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,26" Tag="{Binding DataContext, ElementName=page}" ContextMenu="{StaticResource clipMenu}" Click="onMore" ToolTip="Mais opções">
+                        <Button Style="{StaticResource iconButton}" Width="28" Height="28" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,26" Tag="{Binding DataContext, ElementName=page}" ContextMenu="{StaticResource clipMenu}" Click="onMore" ToolTip="{DynamicResource clips.more}">
                             <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="16" />
                         </Button>
                     </Grid>

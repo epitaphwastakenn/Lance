@@ -13,6 +13,7 @@ public sealed class HomeViewModel : Observable
     DateTime statusAt = DateTime.UtcNow;
     DateTime statsAt = DateTime.MinValue;
     Status? last;
+    Config? lastConfig;
     bool suppressBufferToggle;
 
     public HomeViewModel(ShellViewModel shell)
@@ -34,7 +35,7 @@ public sealed class HomeViewModel : Observable
 
     public int busyClip { get; private set => set(ref field, value); }
     public bool bufferRunning { get; private set => set(ref field, value); }
-    public string bufferStateText { get; private set => set(ref field, value); } = "Conectando";
+    public string bufferStateText { get; private set => set(ref field, value); } = Loc.t("home.state.connecting");
     public string bufferBig { get; private set => set(ref field, value); } = "0:00";
     public string bufferCaption { get; private set => set(ref field, value); } = "";
     public double bufferedSeconds { get; private set => set(ref field, value); }
@@ -97,7 +98,7 @@ public sealed class HomeViewModel : Observable
         }
         catch (Exception ex)
         {
-            Toasts.error(ex.Message);
+            Toasts.error(Loc.error(ex));
         }
     }
 
@@ -109,8 +110,17 @@ public sealed class HomeViewModel : Observable
         }
         catch (Exception ex)
         {
-            Toasts.error(ex.Message);
+            Toasts.error(Loc.error(ex));
         }
+    }
+
+    public void relocalize()
+    {
+        if (lastConfig is not null) voiceHint = VoiceLanguage.hint(lastConfig);
+        statsAt = DateTime.MinValue;
+        if (!shell.isConnected) onConnection();
+        else if (last is not null) update(last);
+        else bufferStateText = Loc.t("home.state.connecting");
     }
 
     public void onConnection()
@@ -118,7 +128,7 @@ public sealed class HomeViewModel : Observable
         if (!shell.isConnected)
         {
             bufferStateText = shell.connectionText;
-            bufferCaption = "Os clipes ficam disponíveis assim que o Lance Core responder.";
+            bufferCaption = Loc.t("home.offline.caption");
             bufferRunning = false;
             cpuText = "";
             memoryText = "";
@@ -126,7 +136,7 @@ public sealed class HomeViewModel : Observable
             bufferedSeconds = 0;
             bufferUsage = "—";
             voiceOn = false;
-            voiceStateText = "Aguardando o Lance Core";
+            voiceStateText = Loc.t("home.voice.waiting");
         }
     }
 
@@ -136,8 +146,8 @@ public sealed class HomeViewModel : Observable
         hotkey120 = hotkeyFor(c, 120);
         hotkey300 = hotkeyFor(c, 300);
         hotkeyRecord = c.hotkeys.FirstOrDefault(h => h.action is ToggleRecordingAction)?.keys ?? "";
-        var wake = c.voice.wakeWords.FirstOrDefault()?.word ?? "Jarvis";
-        voiceHint = $"Diga \u201C{wake}, clipa os últimos 2 minutos\u201D";
+        lastConfig = c;
+        voiceHint = VoiceLanguage.hint(c);
         if (last is not null) update(last);
     }
 
@@ -158,12 +168,12 @@ public sealed class HomeViewModel : Observable
         bufferBig = Format.clock(shown);
         bufferStateText = s.state switch
         {
-            EngineState.Error => "Captura com erro",
-            EngineState.Starting => "Iniciando captura",
-            _ when !s.bufferEnabled => "Buffer pausado",
-            _ => "Buffer ativo"
+            EngineState.Error => Loc.t("home.state.error"),
+            EngineState.Starting => Loc.t("home.state.starting"),
+            _ when !s.bufferEnabled => Loc.t("home.state.paused"),
+            _ => Loc.t("home.state.active")
         };
-        bufferCaption = !s.bufferEnabled ? "Ligue o buffer para poder clipar o que já aconteceu." : shown + 1 < s.bufferTargetSeconds ? $"disponíveis para clipar, enchendo até {Format.span(s.bufferTargetSeconds)}" : "disponíveis para clipar, o máximo configurado";
+        bufferCaption = !s.bufferEnabled ? Loc.t("home.caption.off") : shown + 1 < s.bufferTargetSeconds ? Loc.f("home.caption.filling", Format.span(s.bufferTargetSeconds)) : Loc.t("home.caption.full");
         var monitor = shell.monitors.FirstOrDefault(m => m.id == s.monitorId);
         monitorName = monitor?.name is { Length: > 0 } n ? n : s.monitorId.Length == 0 ? "—" : s.monitorId.Replace(@"\\.\", "");
         monitorDetail = monitor is null ? (s.width > 0 ? Format.resolution(s.width, s.height) : "") : $"{Format.resolution(monitor.width, monitor.height)}, {Format.hz(monitor.refreshHz)}";
@@ -176,20 +186,20 @@ public sealed class HomeViewModel : Observable
             statsAt = DateTime.UtcNow;
             bufferUsage = s.bufferBytes > 0 ? Format.size(s.bufferBytes) : "—";
             var share = s.cpuPercent / Math.Max(1, Environment.ProcessorCount);
-            cpuText = Format.number(share, share < 10 ? "0.0" : "0") + " %";
-            cpuDetail = $"{Format.number(s.cpuPercent, "0.0")} % de um núcleo, {Format.number(share, "0.00")} % do processador inteiro ({Environment.ProcessorCount} threads)";
+            cpuText = Format.percent(Format.number(share, share < 10 ? "0.0" : "0"));
+            cpuDetail = Loc.f("home.cpuDetail", Format.percent(Format.number(s.cpuPercent, "0.0")), Format.percent(Format.number(share, "0.00")), Environment.ProcessorCount);
             memoryText = Format.number(s.memoryMb, "0") + " MB";
         }
         recording = s.recording;
         voiceOn = s.voice is VoiceState.Listening or VoiceState.Hearing;
         voiceStateText = s.voice switch
         {
-            VoiceState.Listening => "Ouvindo",
-            VoiceState.Hearing => "Ouvindo você",
-            VoiceState.Unavailable => "Indisponível",
-            _ => "Desligada"
+            VoiceState.Listening => Loc.t("home.voice.listening"),
+            VoiceState.Hearing => Loc.t("home.voice.hearing"),
+            VoiceState.Unavailable => Loc.t("home.voice.unavailable"),
+            _ => Loc.t("home.voice.off")
         };
-        errorText = s.lastError;
+        errorText = s.lastError is null ? null : Loc.core(s.lastErrorCode, s.lastErrorArgs, s.lastError);
         tick();
     }
 
@@ -198,7 +208,7 @@ public sealed class HomeViewModel : Observable
         if (last is null || !last.recording) return;
         var secs = last.recordingSeconds + (DateTime.UtcNow - statusAt).TotalSeconds;
         recordingTime = Format.clock(secs);
-        recordingCaption = "Gravando em " + (string.IsNullOrEmpty(last.recordingPath) ? "Gravacoes" : System.IO.Path.GetFileName(last.recordingPath));
+        recordingCaption = Loc.f("home.recordingTo", System.IO.Path.GetFileName(string.IsNullOrEmpty(last.recordingPath) ? Paths.recordingsDirectory(shell.config) : last.recordingPath));
     }
 
     async Task clip(object? parameter)

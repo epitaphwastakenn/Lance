@@ -75,7 +75,7 @@ public static class Ffmpeg
 
     public static Process launch(ProcessStartInfo info)
     {
-        var p = Process.Start(info) ?? throw new InvalidOperationException("Não foi possível iniciar o ffmpeg.");
+        var p = Process.Start(info) ?? throw new InvalidOperationException(Loc.t("media.ffmpegStart"));
         ChildJob.attach(p);
         return p;
     }
@@ -143,7 +143,7 @@ public static class MediaProbe
     public static async Task<MediaInfo> probe(string path, CancellationToken ct = default)
     {
         var r = await Ffmpeg.run(Ffmpeg.ffprobe, ["-v", "error", "-show_entries", "format=duration:stream=index,codec_type,codec_name,width,height,r_frame_rate,avg_frame_rate,channels:stream_tags=title", "-of", "json", path], ct);
-        if (r.exitCode != 0) throw new IOException("Não foi possível ler o arquivo de vídeo. " + firstLine(r.stderr));
+        if (r.exitCode != 0) throw new IOException(Loc.f("media.readFailed", firstLine(r.stderr)));
         var info = new MediaInfo();
         using var doc = JsonDocument.Parse(r.stdout);
         var root = doc.RootElement;

@@ -1,0 +1,25 @@
+p01	clip:120	Jarvis, clipe os últimos dois minutos
+p02	clipDefault	Jarvis, clipe isso
+p03	clip:30	Jarvis, clipe os últimos trinta segundos
+p04	clip:60	Jarvis, salva o último minuto
+p05	clip:90	Jarvis, clipe um minuto e meio
+p06	clip:150	Jarvis, clipe dois minutos e trinta segundos
+p07	startRecording	Jarvis, começa a gravar
+p08	stopRecording	Jarvis, para a gravação
+p09	clipDefault	Jarvis, salva isso
+p10	clip:300	Jarvis, clipe os últimos cinco minutos
+p11	clip:45	Jarvis, clipe quarenta e cinco segundos
+p12	clip:1800	Jarvis, clipe meia hora
+p13	clip:600	Jarvis, grava os últimos dez minutos
+p14	clip:90	Jarvis, clipe noventa segundos
+p15	clip:120	Jarvis, clipe cento e vinte segundos
+n01	-	Preciso de munição aqui
+n02	-	Jarvis é meu personagem favorito
+n03	-	clipe os últimos dois minutos
+n04	-	Você viu aquele clipe ontem?
+n05	-	A gente devia gravar mais partidas
+n06	-	Para de me gravar, Jarvis
+n07	-	Jarvis, acho que perdemos a rodada
+n08	-	Salva um pedaço de pizza pra mim
+n09	-	Faltam dois minutos para a partida
+n10	-	O personagem Jarvis no filme era ótimo

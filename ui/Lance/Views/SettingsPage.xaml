@@ -11,13 +11,13 @@
         </Grid.RowDefinitions>
         <StackPanel Margin="40,24,40,0">
             <Grid MaxWidth="1000">
-                <TextBlock Text="Configurações" Style="{StaticResource textTitle}" />
+                <TextBlock Text="{DynamicResource settings.title}" Style="{StaticResource textTitle}" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <ui:SymbolIcon Symbol="CheckmarkCircle24" FontSize="16" Foreground="{StaticResource text3Brush}" Margin="0,0,6,0" Visibility="{Binding saveOk, Converter={StaticResource boolToVisibility}}" />
                     <lc:Spinner Width="14" Height="14" Margin="0,0,8,0" Visibility="{Binding saveBusy, Converter={StaticResource boolToVisibility}}" />
                     <ui:SymbolIcon Symbol="ErrorCircle24" FontSize="16" Foreground="{StaticResource criticalBrush}" Margin="0,0,6,0" Visibility="{Binding saveFailed, Converter={StaticResource boolToVisibility}}" />
                     <TextBlock Text="{Binding saveText}" Style="{StaticResource textCaption}" VerticalAlignment="Center" />
-                    <Button Content="Tentar de novo" Command="{Binding retryCommand}" Style="{StaticResource linkButton}" FontSize="12" Margin="6,0,0,0" Visibility="{Binding saveFailed, Converter={StaticResource boolToVisibility}}" />
+                    <Button Content="{DynamicResource common.retry}" Command="{Binding retryCommand}" Style="{StaticResource linkButton}" FontSize="12" Margin="6,0,0,0" Visibility="{Binding saveFailed, Converter={StaticResource boolToVisibility}}" />
                 </StackPanel>
             </Grid>
             <Grid MaxWidth="1000">
@@ -39,10 +39,13 @@
         </StackPanel>
 
         <ScrollViewer x:Name="scroller" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
-            <Grid Margin="40,4,40,40" MaxWidth="1000">
-                <StackPanel Visibility="{Binding hasConfig, Converter={StaticResource inverseBoolToVisibility}}" Margin="0,48,0,0" HorizontalAlignment="Center">
+            <StackPanel Margin="40,4,40,40" MaxWidth="1000">
+                <v:SettingsAppearance DataContext="{Binding prefs}" Visibility="{Binding DataContext.isAppearance, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
+                <v:SettingsLanguage DataContext="{Binding prefs}" Visibility="{Binding DataContext.isGeneral, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
+                <v:SettingsCloseBehavior DataContext="{Binding prefs}" Visibility="{Binding DataContext.isGeneral, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
+                <StackPanel Visibility="{Binding showLoading, Converter={StaticResource boolToVisibility}}" Margin="0,48,0,0" HorizontalAlignment="Center">
                     <lc:Spinner Width="32" Height="32" />
-                    <TextBlock Text="Carregando as configurações do Lance Core" Style="{StaticResource textSecondary}" Margin="0,14,0,0" HorizontalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource settings.loading}" Style="{StaticResource textSecondary}" Margin="0,14,0,0" HorizontalAlignment="Center" />
                 </StackPanel>
                 <Grid Visibility="{Binding hasConfig, Converter={StaticResource boolToVisibility}}">
                     <v:SettingsVideo DataContext="{Binding video}" Visibility="{Binding DataContext.isVideo, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
@@ -52,7 +55,7 @@
                     <v:SettingsVoice DataContext="{Binding voice}" Visibility="{Binding DataContext.isVoice, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
                     <v:SettingsGeneral DataContext="{Binding general}" Visibility="{Binding DataContext.isGeneral, RelativeSource={RelativeSource AncestorType=v:SettingsPage}, Converter={StaticResource boolToVisibility}}" />
                 </Grid>
-            </Grid>
+            </StackPanel>
         </ScrollViewer>
     </Grid>
 </UserControl>

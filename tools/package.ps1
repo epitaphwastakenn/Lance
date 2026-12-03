@@ -1,4 +1,4 @@
-﻿param([string]$output = '', [string]$targetDir = '', [switch]$skipBuild, [switch]$installer)
+﻿param([string]$output = '', [string]$targetDir = '', [switch]$skipBuild, [switch]$installer, [switch]$force)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
@@ -10,7 +10,8 @@ $third = Join-Path $repo 'third_party'
 $licenseSrc = Join-Path $third 'licenses'
 $distFiles = Join-Path $repo 'docs\dist'
 $stage = Join-Path $targetDir 'lance-package'
-$packageNames = @('lance-core.exe', 'Lance.exe', 'ffmpeg', 'vosk', 'models', 'licenses', 'LEIA-ME.txt', 'Desinstalar.cmd', 'desinstalar.ps1')
+$packageNames = @('lance-core.exe', 'Lance.exe', 'ffmpeg', 'vosk', 'models', 'licenses', 'CHANGELOG.md', 'README.txt', 'LEIA-ME.txt', 'Uninstall.cmd', 'uninstall.ps1')
+$legacyNames = @('Desinstalar.cmd', 'desinstalar.ps1')
 $utf8Bom = New-Object Text.UTF8Encoding $true
 
 function step([string]$text) { Write-Host "== $text" }
@@ -21,7 +22,9 @@ function need([string]$path) { if (-not (Test-Path $path)) { fail "não encontra
 
 function readText([string]$path) { [IO.File]::ReadAllText((need $path)).Replace("`r`n", "`n").TrimEnd() }
 
-function writeText([string]$path, [string]$text) { [IO.File]::WriteAllText($path, $text.Replace("`r`n", "`n").Replace("`n", "`r`n"), $utf8Bom) }
+function writeText([string]$path, [string]$text) { [IO.File]::WriteAllText($path, ($text.Replace("`r`n", "`n").TrimEnd("`n") + "`n").Replace("`n", "`r`n"), $utf8Bom) }
+
+function runningFrom([string]$root) { $prefix = $root.TrimEnd('\') + '\'; @(Get-Process lance-core, Lance -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) }) }
 
 function native([scriptblock]$block) { $ErrorActionPreference = 'Continue'; & $block }
 
@@ -59,14 +62,14 @@ function licenseBlock([string]$title, [string[]]$lines, [object[]]$files, [hasht
         $text = readText $f.path
         $hash = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))
         [void]$sb.AppendLine('').AppendLine("----- $($f.label) -----")
-        if ($seen.ContainsKey($hash)) { [void]$sb.AppendLine("(mesmo texto de $($seen[$hash]))") }
+        if ($seen.ContainsKey($hash)) { [void]$sb.AppendLine("(same text as $($seen[$hash]))") }
         else { $seen[$hash] = "$title, $($f.label)"; [void]$sb.AppendLine($text) }
     }
     $sb.ToString()
 }
 
 function rustCrates() {
-    $json = native { cargo metadata --format-version 1 --locked --offline --filter-platform x86_64-pc-windows-msvc --manifest-path (Join-Path $repo 'Cargo.toml') }
+    $json = native { cargo metadata --format-version 1 --locked --filter-platform x86_64-pc-windows-msvc --manifest-path (Join-Path $repo 'Cargo.toml') }
     if ($LASTEXITCODE -ne 0) { fail 'cargo metadata falhou' }
     $meta = ($json -join "`n") | ConvertFrom-Json
     $packages = @{}
@@ -89,15 +92,15 @@ function rustCrates() {
 function rustNotice() {
     $seen = @{}
     $sb = New-Object Text.StringBuilder
-    [void]$sb.AppendLine('Bibliotecas Rust compiladas dentro do lance-core.exe').AppendLine('Cada uma segue com a licença declarada e os arquivos de licença e aviso que o pacote publica em crates.io.')
+    [void]$sb.AppendLine('Rust libraries compiled into lance-core.exe').AppendLine('Each one is listed with its declared license and the license and notice files its package publishes on crates.io.')
     $missing = @()
     foreach ($c in rustCrates) {
         $dir = Split-Path $c.manifest_path
         $files = @(Get-ChildItem $dir -Recurse -Depth 2 -File | Where-Object { $_.Name -match '^(licen[cs]e|copying|notice|patents|copyright|unlicense|authors)([-._].*)?$' -and $_.FullName.Substring($dir.Length) -notmatch '\\(tests?|benches|examples|target)\\' } | Sort-Object FullName | ForEach-Object { @{ path = $_.FullName; label = $_.FullName.Substring($dir.Length + 1) } })
         if (-not $files) { $missing += "$($c.name) $($c.version)" }
-        $lines = @("Licença: $($c.license)")
+        $lines = @("License: $($c.license)")
         if ($c.repository) { $lines += $c.repository }
-        if (-not $files) { $lines += 'O pacote não traz arquivo de licença; os textos padrão estão em Apache-2.0.txt e em outros pacotes deste arquivo.' }
+        if (-not $files) { $lines += 'The package ships no license file; the standard texts are in Apache-2.0.txt and in other packages of this file.' }
         [void]$sb.Append((licenseBlock "$($c.name) $($c.version)" $lines $files $seen))
     }
     if ($missing) { Write-Host "   aviso: crates sem arquivo de licença: $($missing -join ', ')" -ForegroundColor Yellow }
@@ -105,8 +108,13 @@ function rustNotice() {
 }
 
 if ((Split-Path -Leaf $output) -ne 'Lance') { fail "a pasta de saída precisa se chamar Lance: $output" }
-$busy = Get-Process lance-core, Lance -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($output, [StringComparison]::OrdinalIgnoreCase) }
+$busy = runningFrom $output
 if ($busy) { fail "feche o Lance que está rodando de $output (pid $($busy.Id -join ', '))" }
+$liveDist = Join-Path $repo 'dist'
+if (-not $force -and ($output + '\').StartsWith($liveDist + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    $live = runningFrom $liveDist
+    if ($live) { fail "o Lance está rodando de $liveDist (pid $($live.Id -join ', ')); empacote em outra pasta com -output ou passe -force" }
+}
 
 $coreExe = Join-Path $targetDir 'release\lance-core.exe'
 if (-not $skipBuild) {
@@ -150,14 +158,15 @@ if ($ffmpegVersion -notlike "ffmpeg version $($ffBuild.version) *" -or $ffmpegCo
 
 step "montando $output"
 if (Test-Path $output) {
-    $unexpected = Get-ChildItem $output -Force | Where-Object { $_.Name -notin $packageNames -and $_.Extension -notin @('.dll', '.json', '.pdb', '.txt') }
+    $unexpected = Get-ChildItem $output -Force | Where-Object { $_.Name -notin ($packageNames + $legacyNames) -and $_.Extension -notin @('.dll', '.json', '.pdb', '.txt') }
     if ($unexpected) { fail "a pasta $output tem arquivos que não são do Lance: $($unexpected.Name -join ', ')" }
     Remove-Item $output -Recurse -Force
 }
 New-Item -ItemType Directory -Force $output | Out-Null
 Copy-Item $coreExe $output
 Get-ChildItem $uiDir -File | Where-Object { $_.Extension -ne '.pdb' } | Copy-Item -Destination $output
-foreach ($name in 'LEIA-ME.txt', 'Desinstalar.cmd', 'desinstalar.ps1') { Copy-Item (need (Join-Path $distFiles $name)) $output }
+foreach ($name in 'README.txt', 'LEIA-ME.txt', 'Uninstall.cmd', 'uninstall.ps1') { Copy-Item (need (Join-Path $distFiles $name)) $output }
+Copy-Item (need (Join-Path $repo 'CHANGELOG.md')) $output
 
 $ffmpegOut = New-Item -ItemType Directory -Force (Join-Path $output 'ffmpeg')
 Get-ChildItem $ffmpegBin -File | Where-Object { $_.Name -in @('ffmpeg.exe', 'ffprobe.exe') -or $_.Extension -eq '.dll' } | Copy-Item -Destination $ffmpegOut
@@ -168,6 +177,9 @@ foreach ($name in 'libvosk.dll', 'libgcc_s_seh-1.dll', 'libstdc++-6.dll', 'libwi
 $modelOut = Join-Path $output 'models\vosk-pt'
 New-Item -ItemType Directory -Force (Split-Path $modelOut) | Out-Null
 Copy-Item (need (Join-Path $third 'vosk-model')) $modelOut -Recurse
+$modelEnOut = Join-Path $output 'models\vosk-en'
+Copy-Item (need (Join-Path $third 'vosk-model-en')) $modelEnOut -Recurse
+foreach ($m in $modelOut, $modelEnOut) { if (-not (Test-Path (Join-Path $m 'final.mdl')) -and -not (Test-Path (Join-Path $m 'am\final.mdl'))) { fail "modelo de voz sem final.mdl: $m" } }
 
 $licenses = New-Item -ItemType Directory -Force (Join-Path $output 'licenses')
 Copy-Item (need (Join-Path $third 'ffmpeg\LICENSE.txt')) (Join-Path $licenses 'FFmpeg-LGPL-3.0.txt')
@@ -178,77 +190,80 @@ FFmpeg
 $ffmpegVersion
 https://ffmpeg.org
 
-O Lance usa o FFmpeg (ffmpeg.exe, ffprobe.exe e as DLLs da pasta ffmpeg) sem modificações, como programas separados, para a prévia e a exportação de clipes.
-Licença: GNU LGPL versão 3 (configurada com --enable-version3, sem --enable-gpl e sem --enable-nonfree). O texto está em FFmpeg-LGPL-3.0.txt. A LGPL 3 completa a GPL 3, cujo texto está em GPL-3.0.txt.
-As DLLs do FFmpeg trazem, ligadas estaticamente, as bibliotecas listadas em FFmpeg-bibliotecas.txt, cada uma com a sua licença e o seu aviso de copyright.
+Lance uses FFmpeg (ffmpeg.exe, ffprobe.exe and the DLLs in the ffmpeg folder) unmodified, as separate programs, for clip preview and export.
+License: GNU LGPL version 3 (configured with --enable-version3, without --enable-gpl and without --enable-nonfree). The text is in FFmpeg-LGPL-3.0.txt. LGPL 3 supplements GPL 3, whose text is in GPL-3.0.txt.
+The FFmpeg DLLs statically link the libraries listed in FFmpeg-libraries.txt, each with its own license and copyright notice.
 
-Código-fonte correspondente desta compilação exata:
-- FFmpeg $($ffBuild.ffmpegSource.Split('/')[-1]): $($ffBuild.ffmpegSource) (também $($ffBuild.ffmpegTarball))
-- Receita de compilação FFmpeg-Builds, commit $($ffBuild.buildsCommit): $($ffBuild.buildsSource)
-  Os scripts em scripts.d fixam o repositório e o commit de cada biblioteca (repetidos em FFmpeg-bibliotecas.txt) e a pasta patches tem as alterações aplicadas antes de compilar.
-- Binário original: $($ffBuild.release) ($($ffBuild.asset), SHA-256 do zip $($ffBuild.zipSha256))
+Corresponding source of this exact build:
+- FFmpeg $($ffBuild.ffmpegSource.Split('/')[-1]): $($ffBuild.ffmpegSource) (also $($ffBuild.ffmpegTarball))
+- FFmpeg-Builds build recipe, commit $($ffBuild.buildsCommit): $($ffBuild.buildsSource)
+  The scripts in scripts.d pin the repository and commit of every library (repeated in FFmpeg-libraries.txt) and the patches folder holds the changes applied before building.
+- Original binary: $($ffBuild.release) ($($ffBuild.asset), zip SHA-256 $($ffBuild.zipSha256))
 
-Configuração:
+Configuration:
 $($ffBuild.configuration)
 "@
 
 $seenTexts = @{}
 $ffText = New-Object Text.StringBuilder
-[void]$ffText.AppendLine("Bibliotecas ligadas estaticamente nas DLLs do FFmpeg $($ffBuild.version) ($($ffBuild.variant))").AppendLine("Lista tirada da receita FFmpeg-Builds $($ffBuild.buildsCommit), para as opções --enable da configuração desta compilação e as suas dependências.").AppendLine('Cada bloco traz o repositório e a revisão exata usados na compilação e os arquivos de licença dessa revisão.')
+[void]$ffText.AppendLine("Libraries statically linked into the FFmpeg $($ffBuild.version) DLLs ($($ffBuild.variant))").AppendLine("List taken from the FFmpeg-Builds recipe $($ffBuild.buildsCommit), for the --enable options of this build's configuration and their dependencies.").AppendLine('Each block names the repository and the exact revision used in the build and the license files of that revision.')
 foreach ($c in $ffBuild.components) {
-    $lines = @("Fonte: $($c.repo) @ $($c.revision)")
-    if ($c.script) { $lines += "Receita: $($c.script)" }
+    $lines = @("Source: $($c.repo) @ $($c.revision)")
+    if ($c.script) { $lines += "Recipe: $($c.script)" }
     $files = @($c.files | ForEach-Object { @{ path = (Join-Path (Join-Path $licenseSrc 'ffmpeg') $_.file); label = $_.source } })
     [void]$ffText.Append((licenseBlock $c.name $lines $files $seenTexts))
 }
-writeText (Join-Path $licenses 'FFmpeg-bibliotecas.txt') $ffText.ToString()
+writeText (Join-Path $licenses 'FFmpeg-libraries.txt') $ffText.ToString()
 
-$apache = Get-ChildItem (Join-Path $env:USERPROFILE '.cargo\registry\src') -Recurse -Depth 2 -File -Include 'license-apache-2.0', 'LICENSE-APACHE' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -TotalCount 3) -match 'Apache License' } | Select-Object -First 1
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$apache = Get-ChildItem (Join-Path $cargoHome 'registry\src') -Recurse -Depth 2 -File -Include 'license-apache-2.0', 'LICENSE-APACHE' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -TotalCount 3) -match 'Apache License' } | Select-Object -First 1
 if ($apache) { Copy-Item $apache.FullName (Join-Path $licenses 'Apache-2.0.txt') }
-else { 'Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0' | Set-Content (Join-Path $licenses 'Apache-2.0.txt') -Encoding utf8 }
+else { writeText (Join-Path $licenses 'Apache-2.0.txt') 'Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0' }
 
 writeText (Join-Path $licenses 'Rust-crates.txt') (rustNotice)
 
-@"
-Vosk (libvosk.dll), versão 0.3.45
+writeText (Join-Path $licenses 'Vosk.txt') @"
+Vosk (libvosk.dll), version 0.3.45
 Copyright Alpha Cephei Inc.
 https://github.com/alphacep/vosk-api
-Licença: Apache License 2.0 (texto em Apache-2.0.txt).
+License: Apache License 2.0 (text in Apache-2.0.txt).
 
-A libvosk.dll traz, ligados estaticamente, o Kaldi, o OpenFst, o OpenBLAS e o CLAPACK. As licenças deles estão em Vosk-componentes.txt.
-libgcc_s_seh-1.dll, libstdc++-6.dll e libwinpthread-1.dll acompanham a distribuição oficial do Vosk para Windows.
-São partes de tempo de execução do GCC/MinGW-w64: GPL 3 com a GCC Runtime Library Exception (GPL-3.0.txt e GCC-Runtime-Library-Exception.txt) e a licença do winpthreads (em Vosk-componentes.txt).
-"@ | Set-Content (Join-Path $licenses 'Vosk.txt') -Encoding utf8
+libvosk.dll statically links Kaldi, OpenFst, OpenBLAS and CLAPACK. Their licenses are in Vosk-components.txt.
+libgcc_s_seh-1.dll, libstdc++-6.dll and libwinpthread-1.dll come with the official Vosk distribution for Windows.
+They are GCC/MinGW-w64 runtime parts: GPL 3 with the GCC Runtime Library Exception (GPL-3.0.txt and GCC-Runtime-Library-Exception.txt) and the winpthreads license (in Vosk-components.txt).
+"@
 
 $seenTexts = @{}
 $voskText = New-Object Text.StringBuilder
-[void]$voskText.AppendLine('Componentes da libvosk.dll e das DLLs do MinGW que acompanham o Vosk 0.3.45').AppendLine("Receita de compilação: $($voskComponents.build)")
+[void]$voskText.AppendLine('Components of libvosk.dll and of the MinGW DLLs that come with Vosk 0.3.45').AppendLine("Build recipe: $($voskComponents.build)")
 foreach ($c in $voskComponents.components) {
     $files = @(if ($c.file) { @{ path = (Join-Path (Join-Path $licenseSrc 'vosk') $c.file); label = $c.file } })
-    $lines = @("Fonte: $($c.repo) @ $($c.revision)", "Licença: $($c.license)")
-    if (-not $c.file) { $lines += 'Textos em GPL-3.0.txt e GCC-Runtime-Library-Exception.txt.' }
+    $lines = @("Source: $($c.repo) @ $($c.revision)", "License: $($c.license)")
+    if (-not $c.file) { $lines += 'Texts in GPL-3.0.txt and GCC-Runtime-Library-Exception.txt.' }
     [void]$voskText.Append((licenseBlock $c.name $lines $files $seenTexts))
 }
-writeText (Join-Path $licenses 'Vosk-componentes.txt') $voskText.ToString()
+writeText (Join-Path $licenses 'Vosk-components.txt') $voskText.ToString()
 
-@"
-Modelo de voz: vosk-model-small-pt-0.3 (pasta models\vosk-pt)
-Origem: https://alphacephei.com/vosk/models
-Publicado pela Alpha Cephei junto com o Vosk, sob a Apache License 2.0 (texto em Apache-2.0.txt).
-O Lance usa o modelo sem modificações.
-"@ | Set-Content (Join-Path $licenses 'Modelo-de-voz.txt') -Encoding utf8
+writeText (Join-Path $licenses 'Voice-models.txt') @"
+Voice models
+- vosk-model-small-pt-0.3 (folder models\vosk-pt), Brazilian Portuguese
+- vosk-model-small-en-us-0.15 (folder models\vosk-en), US English
+Source: https://alphacephei.com/vosk/models
+Published by Alpha Cephei with Vosk under the Apache License 2.0 (text in Apache-2.0.txt).
+Lance uses both models unmodified.
+"@
 
 $header = Get-Content (need (Join-Path $third 'nvenc\nvEncodeAPI.h')) -TotalCount 40
 $end = [Array]::FindIndex($header, [Predicate[string]] { param($l) $l.Trim() -eq '*/' })
 $notice = $header[1..($end - 1)] | ForEach-Object { $_ -replace '^ \* ?', '' -replace '^ \*$', '' }
-(@('NVIDIA Video Codec SDK, cabeçalho nvEncodeAPI.h (usado na compilação do lance-core)', '') + $notice) | Set-Content (Join-Path $licenses 'NVIDIA-nvEncodeAPI-MIT.txt') -Encoding utf8
+writeText (Join-Path $licenses 'NVIDIA-nvEncodeAPI-MIT.txt') ((@('NVIDIA Video Codec SDK, header nvEncodeAPI.h (used to build lance-core)', '') + $notice) -join "`n")
 
 $nuget = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' }
 $wpfui = Join-Path $nuget 'wpf-ui\4.3.0\LICENSE.md'
-if (Test-Path $wpfui) { (@('WPF-UI 4.3.0, https://github.com/lepoco/wpfui', '') + (Get-Content $wpfui)) | Set-Content (Join-Path $licenses 'WPF-UI-MIT.txt') -Encoding utf8 }
-else { fail "licença do WPF-UI não encontrada em $wpfui" }
+if (Test-Path $wpfui) { writeText (Join-Path $licenses 'WPF-UI-MIT.txt') ("WPF-UI 4.3.0, https://github.com/lepoco/wpfui`n`n" + (readText $wpfui)) }
+else { fail "WPF-UI license not found in $wpfui" }
 
-@"
+writeText (Join-Path $licenses 'NAudio-MIT.txt') @"
 NAudio 3.3.0, https://github.com/naudio/NAudio
 
 MIT License
@@ -272,12 +287,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-"@ | Set-Content (Join-Path $licenses 'NAudio-MIT.txt') -Encoding utf8
+"@
 
 $files = Get-ChildItem $output -Recurse -File
 $total = ($files | Measure-Object Length -Sum).Sum
 step ('pronto: {0} arquivos, {1:N1} MB em {2}' -f $files.Count, ($total / 1MB), $output)
-foreach ($part in 'lance-core.exe', 'Lance.exe', 'ffmpeg', 'vosk', 'models', 'licenses') {
+foreach ($part in 'lance-core.exe', 'Lance.exe', 'ffmpeg', 'vosk', 'models\vosk-pt', 'models\vosk-en', 'licenses') {
     $p = Join-Path $output $part
     $size = if (Test-Path $p -PathType Container) { (Get-ChildItem $p -Recurse -File | Measure-Object Length -Sum).Sum } else { (Get-Item $p).Length }
     Write-Host ('   {0,-16} {1,8:N1} MB' -f $part, ($size / 1MB))
@@ -286,6 +301,6 @@ Write-Host '   Requer o .NET Desktop Runtime 10 (x64) instalado.'
 
 if ($installer) {
     step 'instalador (build-installer.ps1)'
-    & (Join-Path $PSScriptRoot 'build-installer.ps1') -dist $output
+    & (Join-Path $PSScriptRoot 'build-installer.ps1') -dist $output -force:$force
     if ($LASTEXITCODE -ne 0) { fail 'build-installer.ps1 falhou' }
 }
