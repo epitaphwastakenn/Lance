@@ -25,7 +25,7 @@ Both models come from https://alphacephei.com/vosk/models (Alpha Cephei, Apache 
 
 ## The FFmpeg build
 
-- `third_party/ffmpeg` is `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip` (SHA-256 `41db09c4…2b6d`), which is byte-identical to the asset `ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip` of release `autobuild-2026-12-02-15-56` of FFmpeg-Builds, built from commit `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`.
+- `third_party/ffmpeg` is `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip` (SHA-256 `41db09c4…2b6d`), the asset of the FFmpeg-Builds `latest` release uploaded on 2026-12-02 (the `autobuild-2026-12-02-15-56` build), mirrored in this repository's `deps-1` release, built from commit `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`.
 - The library list is every `scripts.d` recipe of that commit that is enabled for `win64` / `lgpl-shared` / `8.1` and whose `ffbuild_configure` output appears in the build's `configuration:` line, plus their `ffbuild_depends` closure, the MinGW-w64 runtime and the GCC runtime (libgcc, libstdc++, libgomp).
 - Corresponding source = FFmpeg tag `n8.1.4` + the FFmpeg-Builds commit above (its `scripts.d` pin every library's repo and commit; `patches/` holds the changes applied). Upstream hosts can disappear: whoever redistributes the package should keep an archive of those sources (for example the FFmpeg-Builds commit zip and `git archive` of each pinned library) so they can be provided on request.
 

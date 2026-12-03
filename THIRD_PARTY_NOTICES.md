@@ -24,7 +24,7 @@ Lance's source code is licensed under the MIT License (see [`LICENSE`](LICENSE))
 
 ## FFmpeg
 
-Lance uses FFmpeg 8.1.4 in a Windows x64 `lgpl-shared` build from the [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) project (commit `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`, release `autobuild-2026-12-02-15-56`, asset `ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip`, SHA-256 `41db09c49929ba60c95196710cb223cf989c91d9af17bc42222d884847bb2b6d`). The build is configured with `--enable-version3`, without `--enable-gpl` and without `--enable-nonfree`, and is therefore under the [GNU Lesser General Public License, version 3](https://www.gnu.org/licenses/lgpl-3.0.html).
+Lance uses FFmpeg 8.1.4 in a Windows x64 `lgpl-shared` build from the [FFmpeg-Builds](https://github.com/FFmpeg-Builds/FFmpeg-Builds) project (commit `451e14d68f79cb7aa7916ff7f50961fc306ffb1f`, asset `ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip` of the `latest` release uploaded on 2026-12-02, mirrored in the `deps-1` release of this repository, SHA-256 `41db09c49929ba60c95196710cb223cf989c91d9af17bc42222d884847bb2b6d`). The build is configured with `--enable-version3`, without `--enable-gpl` and without `--enable-nonfree`, and is therefore under the [GNU Lesser General Public License, version 3](https://www.gnu.org/licenses/lgpl-3.0.html).
 
 - Lance runs `ffmpeg.exe` and `ffprobe.exe` as separate programs. No Lance code links against the FFmpeg libraries.
 - Corresponding source code: FFmpeg tag `n8.1.4` (<https://github.com/FFmpeg/FFmpeg/tree/n8.1.4>) plus the FFmpeg-Builds commit above, which pins the version of every built-in library and the patches applied.

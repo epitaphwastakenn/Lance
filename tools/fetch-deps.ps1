@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force $tp, $dl | Out-Null
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
 $deps = @(
-    @{ file = 'ffmpeg.zip'; dest = 'ffmpeg'; url = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-02-15-56/ffmpeg-n8.1.4-win64-lgpl-shared-8.1.zip'; sha256 = '41db09c49929ba60c95196710cb223cf989c91d9af17bc42222d884847bb2b6d' },
+    @{ file = 'ffmpeg.zip'; dest = 'ffmpeg'; url = 'https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip'; sha256 = '41db09c49929ba60c95196710cb223cf989c91d9af17bc42222d884847bb2b6d' },
     @{ file = 'vosk.zip'; dest = 'vosk'; url = 'https://github.com/alphacep/vosk-api/releases/download/v0.3.45/vosk-win64-0.3.45.zip'; sha256 = 'f1dcc9cca460630f81ea8f71794f69c80bed6556d2a4e6237b5785e1d2dff34b' },
     @{ file = 'vosk-model-small-pt.zip'; dest = 'vosk-model'; url = 'https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip'; sha256 = '6e1ce909032e1afa7a88e68a3d628ecafff302bdf195befab308826c395e93b7' },
     @{ file = 'vosk-model-small-en-us.zip'; dest = 'vosk-model-en'; url = 'https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip'; sha256 = '30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498' }
